@@ -309,6 +309,11 @@ tbody.addEventListener('mousedown',e=>{
   const i=+rowOf(e.target).dataset.i, t=T[i]
   if(!t)return
   if(tg){if(!S.grp[i])return;col.has(t.id)?col.delete(t.id):col.add(t.id);refreshView();return}
+  selectRow(i,e)
+})
+// Click selection shared by the ID column and the chart: Shift = range, Ctrl = toggle.
+function selectRow(i,e){
+  const t=T[i]
   if(document.activeElement?.dataset.c)document.activeElement.blur()
   if(e.shiftKey&&anchor!==null&&S.idx.has(anchor)){
     const a=RW[S.idx.get(anchor)]??-1, b=RW[i], lo=Math.min(a,b), hi=Math.max(a,b)
@@ -316,6 +321,13 @@ tbody.addEventListener('mousedown',e=>{
   }else if(e.ctrlKey||e.metaKey){if(!sel.has(t.id))sel.add(t.id);else if(sel.size>1)sel.delete(t.id);anchor=t.id}
   else{sel=new Set([t.id]);anchor=t.id}
   markSel()
+}
+// Clicking a row on the chart (below the date header, not on the scrollbars) selects it.
+sc.addEventListener('mousedown',e=>{
+  const b=sc.getBoundingClientRect(), y=e.clientY-b.top
+  if(y<HDR||y>=sc.clientHeight||e.clientX-b.left>=sc.clientWidth)return
+  const r=Math.floor((y+sc.scrollTop-HDR)/ROW)
+  if(r>=0&&r<V.length){e.preventDefault();selectRow(V[r],e)}
 })
 tbody.addEventListener('keydown',e=>{
   const el=e.target;if(!el.dataset.c)return
