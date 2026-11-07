@@ -64,23 +64,23 @@ body{display:flex;flex-direction:column}
   <div data-a="new">New</div>
   <div data-a="open">Open…<i>Ctrl+O</i></div><hr>
   <div data-a="save">Save<i>Ctrl+S</i></div>
-  <div data-a="saveAs">Save As…<i>Ctrl+Shift+S</i></div><hr>
+  <div data-a="saveAs" data-k="a">Save As…<i>Ctrl+Shift+S</i></div><hr>
   <div data-a="settings">Project Settings…</div>
  </div></div>
  <div class="menu"><span>Edit</span><div class="dd">
   <div data-a="undo">Undo<i>Ctrl+Z</i></div><hr>
   <div data-a="insert">Insert Task<i>Ins</i></div>
   <div data-a="del">Delete Task<i>Ctrl+Del</i></div><hr>
-  <div data-a="indent">Indent<i>Alt+Shift+→</i></div>
+  <div data-a="indent" data-k="n">Indent<i>Alt+Shift+→</i></div>
   <div data-a="outdent">Outdent<i>Alt+Shift+←</i></div><hr>
   <div data-a="flow">Sort by Start (Flow)</div>
  </div></div>
  <div class="menu"><span>View</span><div class="dd">
-  <div data-a="fCrit">Filter: Critical Path</div>
-  <div data-a="fRange">Filter: Date Range…</div>
-  <div data-a="fClear">Clear Filter</div><hr>
+  <div data-a="fCrit" data-k="f">Filter: Critical Path</div>
+  <div data-a="fRange" data-k="d">Filter: Date Range…</div>
+  <div data-a="fClear" data-k="l">Clear Filter</div><hr>
   <div data-a="xAll">Expand All</div>
-  <div data-a="cAll">Collapse All</div>
+  <div data-a="cAll" data-k="c">Collapse All</div>
  </div></div>
 </div>
 <div id="main">
@@ -683,14 +683,17 @@ document.querySelectorAll('.dd div').forEach(d=>{
   d.onclick=()=>{closeMenus();ACT[d.dataset.a]()}
 })
 document.addEventListener('mousedown',e=>{if(!e.target.closest('.menu'))closeMenus()})
-// Access keys: Alt+first letter opens a menu; in an open menu an item's first letter runs it
-// (when several share the letter, repeats cycle and Enter runs), arrows move, Esc closes.
+// Access keys (the underlined letter: data-k, else the first letter): Alt+key opens a menu; in an
+// open menu an item's key runs it. Arrows move, Enter runs the highlighted item, Esc closes.
 const menus=[...document.querySelectorAll('.menu')], items=m=>[...m.querySelectorAll('.dd div')]
-const firstKey=el=>el.textContent.trim()[0].toLowerCase()
+const firstKey=el=>el.dataset.k||el.textContent.trim()[0].toLowerCase()
 function underline(el){
-  const t=el.firstChild
-  el.insertBefore(Object.assign(document.createElement('u'),{textContent:t.textContent[0]}),t)
-  t.textContent=t.textContent.slice(1)
+  // underline the key letter, preferring the start of a word ("Save _As")
+  const t=el.firstChild, x=t.textContent, lx=x.toLowerCase(), c=firstKey(el)
+  let k=[...lx].findIndex((ch,i)=>ch===c&&(i===0||lx[i-1]===' '));if(k<0)k=Math.max(0,lx.indexOf(c))
+  el.insertBefore(document.createTextNode(x.slice(0,k)),t)
+  el.insertBefore(Object.assign(document.createElement('u'),{textContent:x[k]}),t)
+  t.textContent=x.slice(k+1)
 }
 menus.forEach(m=>underline(m.firstElementChild));document.querySelectorAll('.dd div').forEach(underline)
 const openMenu=m=>{closeMenus();m.classList.add('open')}
