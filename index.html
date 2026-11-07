@@ -90,7 +90,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 </div>
 <div id="main">
  <div id="left">
-  <div id="thead"><div class="w0">ID</div><div class="w6"></div><div class="w1">Name<span><button id="xAll" title="Expand all">+</button><button id="cAll" title="Collapse all">−</button></span></div><div class="w2">Start</div><div class="w3">Pred</div><div class="w4">Dur</div><div class="w5">WIP</div><div class="w5">24h</div></div>
+  <div id="thead"><div class="w6"></div><div class="w0">ID</div><div class="w1">Name<span><button id="xAll" title="Expand all">+</button><button id="cAll" title="Collapse all">−</button></span></div><div class="w2">Start</div><div class="w3">Pred</div><div class="w4">Dur</div><div class="w5">WIP</div><div class="w5">24h</div></div>
   <div id="tbody"></div>
  </div>
  <div id="right"><canvas id="cv"></canvas><div id="sc"><div id="sp"></div></div></div>
@@ -201,7 +201,7 @@ function schedule(){
 // ---- table ----
 function mkRow(){
   const r=document.createElement('div');r.className='row'
-  r.innerHTML='<div class="id w0"></div><div class="dh w6" title="Drag to move">↕</div><div class="nc w1"><span class="tg"></span><input class="n" data-c="name"></div><input class="w2" data-c="start"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip"><input type="checkbox" class="w5" data-c="h24">'
+  r.innerHTML='<div class="dh w6" title="Drag to move">↕</div><div class="id w0"></div><div class="nc w1"><span class="tg"></span><input class="n" data-c="name"></div><input class="w2" data-c="start"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip"><input type="checkbox" class="w5" data-c="h24">'
   return r
 }
 const rowOf=el=>el.closest('.row'), cell=(r,c)=>r.querySelector(`[data-c="${c}"]`)
@@ -235,7 +235,7 @@ function renderTable(){
   while(R.length>m+1)tbody.lastChild.remove()
   for(let r=0;r<=m;r++){
     const i=r<m?V[r]:n, row=R[r], t=T[i], g=t&&S.grp[i]
-    const [id,,nc,st,pr,du,wip,h24]=row.children, tg=nc.firstChild, nm=nc.lastChild
+    const [,id,nc,st,pr,du,wip,h24]=row.children, tg=nc.firstChild, nm=nc.lastChild
     row.dataset.i=i
     row.className='row'+(g?' grp':'')+((t?sel.has(t.id):!n)?' sel':'')
     id.textContent=t?i+1:''
