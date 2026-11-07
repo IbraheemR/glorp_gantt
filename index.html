@@ -630,13 +630,16 @@ function draw(){
     ctx.strokeStyle=ctx.fillStyle=c?'#d22':'#777';ctx.beginPath()
     const vis=[]
     for(const l of S.links){
-      if(l.crit!==c||Math.max(l.y1,l.y2)<st+HDR-4||Math.min(l.y1,l.y2)>st+H+4)continue
+      if(l.crit!==c||l.hi<st+HDR-6||l.lo>st+H+6)continue
       const p=l.pts;ctx.moveTo(p[0]+.5,p[1]+.5)
       for(let k=2;k<p.length;k+=2)ctx.lineTo(p[k]+.5,p[k+1]+.5)
       vis.push(l)
     }
     ctx.stroke()
-    for(const l of vis){const x=l.pts[l.pts.length-2]+1,y=l.y2+.5;tri([x-5,y-3.5,x-5,y+3.5,x,y])}
+    for(const l of vis){
+      const p=l.pts, x=p[p.length-2]+.5, y=p[p.length-1]+.5
+      tri(l.dir==='r'?[x-4.5,y-3.5,x-4.5,y+3.5,x+.5,y]:l.dir==='d'?[x-3.5,y-5,x+3.5,y-5,x,y]:[x-3.5,y+5,x+3.5,y+5,x,y])
+    }
   }
   ctx.restore()
   // task names right of each bar, over the arrows on a near-opaque backing so they stay readable
@@ -649,8 +652,10 @@ function draw(){
   }
   header(W,X)
 }
-// Route each dependency so arrows don't share segments: exits/entries are spread over the
-// bar height, and every vertical run gets its own free channel.
+// Route each dependency so arrows don't share segments and use as few bends as possible:
+// end face -> top/bottom of the successor near its start (1 bend), else end face -> start face,
+// else bottom/top of the predecessor -> row gap -> top/bottom of the successor, else a 4-bend detour.
+// Face exits/entries are spread over the bar height; every vertical/horizontal run gets a free channel.
 function layout(){
   const X=d=>Math.round((d-origin)*dw), Y=i=>HDR+RW[i]*ROW
   const ms=k=>!S.grp[k]&&T[k].dur===0, kind=k=>S.grp[k]?[8,2]:ms(k)?[10,3]:[10,4] // [centre, half-spread]
@@ -671,17 +676,39 @@ function layout(){
   const take=(M,c,a,b)=>{const A=Math.min(a,b),B=Math.max(a,b);if(!M.has(c))M.set(c,[]);M.get(c).push([A,B]);return c}
   const pick=(M,cands,a,b)=>{const A=Math.min(a,b),B=Math.max(a,b);for(const c of cands)if(free(M,c,A,B))return take(M,c,A,B);return take(M,cands[0],A,B)}
   const range=(from,to,step)=>{const r=[];for(let c=from;step>0?c<=to:c>=to;c+=step)r.push(c);return r.length?r:[from]}
+  const tryPick=(M,cands,a,b)=>{for(const c of cands)if(free(M,c,Math.min(a,b),Math.max(a,b)))return take(M,c,a,b);return null}
+  // y of a bar's top (top=true) or bottom edge
+  const edge=(k,top)=>Y(k)+(top?(S.grp[k]?6:ms(k)?4:5):(ms(k)?16:15))
   for(const l of links){
-    const {i,j,y1,y2}=l, x1=X(S.f[j])+(ms(j)?6:0), x2=X(S.s[i])-(ms(i)?6:0)
-    if(x2-x1>=10){
-      const cx=pick(V,range(x2-6,x1+3,-3),y1,y2)
-      l.pts=[x1,y1,cx,y1,cx,y2,x2,y2]
-    }else{
-      // doubles back: drop to the row boundary next to the predecessor, run left, then into the successor
-      const yb0=i>j?Y(j)+ROW:Y(j), yb=pick(H,[0,2,-2,4,-4].map(o=>yb0+o),x2-6,x1+3)
-      const ax=pick(V,range(x1+3,x1+15,3),y1,yb), bx=pick(V,range(x2-6,x2-18,-3),yb,y2)
-      l.pts=[x1,y1,ax,y1,ax,yb,bx,yb,bx,y2,x2,y2]
+    const {i,j,y1,y2}=l, down=RW[i]>RW[j], xs=X(S.s[i]), xf=X(S.f[j])
+    const x1=xf+(ms(j)?6:0), x2=xs-(ms(i)?6:0), ty=edge(i,down), sy=edge(j,!down)
+    // columns near the successor's start / the predecessor's end where a vertical can meet the bar
+    const inC=ms(i)?[xs]:range(xs+4,Math.max(xs+4,Math.min(X(S.f[i])-2,xs+16)),3)
+    const outC=ms(j)?[xf]:range(xf-4,Math.min(xf-4,Math.max(X(S.s[j])+2,xf-16)),-3)
+    let cx
+    if((cx=tryPick(V,inC.filter(c=>c>=x1+4),y1,ty))!==null){l.pts=[x1,y1,cx,y1,cx,ty];l.dir=down?'d':'u'}
+    else if(x2-x1>=10){cx=pick(V,range(x2-6,x1+3,-3),y1,y2);l.pts=[x1,y1,cx,y1,cx,y2,x2,y2];l.dir='r'}
+    else{
+      const yb0=down?Y(j)+ROW:Y(j)
+      let done=false
+      for(const yb of [0,2,-2,4,-4].map(o=>yb0+o)){
+        for(const xa of outC){
+          if(!free(V,xa,Math.min(sy,yb),Math.max(sy,yb)))continue
+          const xb=inC.find(c=>c!==xa&&free(V,c,Math.min(yb,ty),Math.max(yb,ty))&&free(H,yb,Math.min(xa,c),Math.max(xa,c)))
+          if(xb===undefined)continue
+          take(V,xa,sy,yb);take(V,xb,yb,ty);take(H,yb,xa,xb)
+          l.pts=[xa,sy,xa,yb,xb,yb,xb,ty];l.dir=down?'d':'u';done=true;break
+        }
+        if(done)break
+      }
+      if(!done){
+        // doubles back with no clean gap: out of the end face, along the row boundary, into the start face
+        const yb=pick(H,[0,2,-2,4,-4].map(o=>yb0+o),x2-6,x1+3)
+        const ax=pick(V,range(x1+3,x1+15,3),y1,yb), bx=pick(V,range(x2-6,x2-18,-3),yb,y2)
+        l.pts=[x1,y1,ax,y1,ax,yb,bx,yb,bx,y2,x2,y2];l.dir='r'
+      }
     }
+    const ys=l.pts.filter((v,k)=>k%2);l.lo=Math.min(...ys);l.hi=Math.max(...ys)
   }
   S.links=links
 }
