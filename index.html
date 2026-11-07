@@ -29,6 +29,11 @@ body{display:flex;flex-direction:column}
 .row .id{color:#888;text-align:right;cursor:default;user-select:none;background:#f7f7f7}
 .row.sel{background:#e3ecfa}
 .row.sel .id{background:#c9d9f2}
+.row .dh{padding:0;text-align:center;color:#999;cursor:grab;user-select:none;background:#f7f7f7}
+.row.sel .dh{background:#c9d9f2}
+.w6{width:14px}
+#drop{position:fixed;left:0;right:0;height:2px;background:#48c;pointer-events:none;display:none;z-index:5}
+body.dragging,body.dragging *{cursor:grabbing!important}
 .row.grp .n{font-weight:600}
 .row .calc{color:#888}
 .row .err{background:#fcc}
@@ -85,7 +90,7 @@ body{display:flex;flex-direction:column}
 </div>
 <div id="main">
  <div id="left">
-  <div id="thead"><div class="w0">ID</div><div class="w1">Name<span><button id="xAll" title="Expand all">+</button><button id="cAll" title="Collapse all">−</button></span></div><div class="w2">Start</div><div class="w3">Pred</div><div class="w4">Dur</div><div class="w5">WIP</div><div class="w5">24h</div></div>
+  <div id="thead"><div class="w0">ID</div><div class="w6"></div><div class="w1">Name<span><button id="xAll" title="Expand all">+</button><button id="cAll" title="Collapse all">−</button></span></div><div class="w2">Start</div><div class="w3">Pred</div><div class="w4">Dur</div><div class="w5">WIP</div><div class="w5">24h</div></div>
   <div id="tbody"></div>
  </div>
  <div id="right"><canvas id="cv"></canvas><div id="sc"><div id="sp"></div></div></div>
@@ -104,6 +109,7 @@ body{display:flex;flex-direction:column}
  <div class="ft"><button value="ok">OK</button><button value="cancel" formnovalidate>Cancel</button></div>
 </form></dialog>
 <input type="file" id="fin" accept=".json" hidden>
+<div id="drop"></div>
 <script>
 const ROW=20, HDR=40, MS=864e5
 const $=id=>document.getElementById(id)
@@ -195,7 +201,7 @@ function schedule(){
 // ---- table ----
 function mkRow(){
   const r=document.createElement('div');r.className='row'
-  r.innerHTML='<div class="id w0"></div><div class="nc w1"><span class="tg"></span><input class="n" data-c="name"></div><input class="w2" data-c="start"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip"><input type="checkbox" class="w5" data-c="h24">'
+  r.innerHTML='<div class="id w0"></div><div class="dh w6" title="Drag to move">↕</div><div class="nc w1"><span class="tg"></span><input class="n" data-c="name"></div><input class="w2" data-c="start"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip"><input type="checkbox" class="w5" data-c="h24">'
   return r
 }
 const rowOf=el=>el.closest('.row'), cell=(r,c)=>r.querySelector(`[data-c="${c}"]`)
@@ -229,7 +235,7 @@ function renderTable(){
   while(R.length>m+1)tbody.lastChild.remove()
   for(let r=0;r<=m;r++){
     const i=r<m?V[r]:n, row=R[r], t=T[i], g=t&&S.grp[i]
-    const [id,nc,st,pr,du,wip,h24]=row.children, tg=nc.firstChild, nm=nc.lastChild
+    const [id,,nc,st,pr,du,wip,h24]=row.children, tg=nc.firstChild, nm=nc.lastChild
     row.dataset.i=i
     row.className='row'+(g?' grp':'')+((t?sel.has(t.id):!n)?' sel':'')
     id.textContent=t?i+1:''
@@ -316,7 +322,7 @@ tbody.addEventListener('keydown',e=>{
   const r=[...tbody.children].indexOf(rowOf(el)), c=el.dataset.c
   if(e.key==='Escape'){el.value=el._v;el.blur();return}
   const d=e.key==='Enter'||e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0
-  if(!d||e.altKey||e.shiftKey)return
+  if(!d||e.altKey||e.shiftKey||e.ctrlKey||e.metaKey)return
   e.preventDefault();el.blur();const nr=tbody.children[r+d];if(nr)cell(nr,c).focus()
 })
 tbody.addEventListener('wheel',e=>{sc.scrollTop+=e.deltaY;e.preventDefault()},{passive:false})
@@ -344,6 +350,62 @@ function delTasks(){
   fixLevels();setDirty(true);refresh()
   if(f)focusCell(Math.max(i,0),f.c)
 }
+// Selected tasks whose ancestors aren't also selected: each moves with its whole subtree.
+function topSel(){const out=[];let end=-1;for(const i of selIdx()){if(i<=end)continue;out.push(i);end=subEnd(i)}return out}
+// Move the selected blocks to just before task k (T.length = the end), taking k's level.
+function moveSel(k){
+  const f=flush(), before=JSON.stringify(T), tops=topSel(), kill=new Set(), blocks=[]
+  for(const i of tops){const e=subEnd(i);blocks.push(T.slice(i,e+1));for(let j=i;j<=e;j++)kill.add(T[j].id)}
+  if(!blocks.length||k<T.length&&kill.has(T[k].id))return restore(f)
+  const target=T[k], lvl=target?target.lvl:0, rest=T.filter(t=>!kill.has(t.id))
+  const ins=[];for(const b of blocks){const d=lvl-b[0].lvl;for(const t of b){t.lvl+=d;ins.push(t)}}
+  rest.splice(target?rest.indexOf(target):rest.length,0,...ins)
+  T=rest;fixLevels()
+  if(JSON.stringify(T)!==before){setDirty(true);refresh()}
+  restore(f)
+}
+// Ctrl+Up/Down: swap each selected block with its neighbouring sibling block (structure unchanged).
+function nudge(d){
+  const f=flush(), ids=topSel().map(i=>T[i].id);let ch=false
+  if(d>0)ids.reverse()
+  for(const id of ids){
+    const i=T.findIndex(t=>t.id===id), e=subEnd(i), len=e-i+1
+    if(d<0){
+      let j=i-1;while(j>=0&&T[j].lvl>T[i].lvl)j--
+      if(j<0||T[j].lvl<T[i].lvl||sel.has(T[j].id))continue
+      T.splice(j,0,...T.splice(i,len))
+    }else{
+      const j=e+1
+      if(j>=T.length||T[j].lvl!==T[i].lvl||sel.has(T[j].id))continue
+      const ne=subEnd(j);T.splice(ne-len+1,0,...T.splice(i,len))
+    }
+    ch=true
+  }
+  if(ch){setDirty(true);refresh()}
+  restore(f)
+}
+// Drag handle: drop position is the row boundary under the pointer (shown as a blue line).
+tbody.addEventListener('mousedown',e=>{
+  if(!e.target.classList.contains('dh'))return
+  e.preventDefault()
+  const t=T[+rowOf(e.target).dataset.i];if(!t)return
+  if(document.activeElement?.dataset.c)document.activeElement.blur()
+  if(!sel.has(t.id)){sel=new Set([t.id]);anchor=t.id;markSel()}
+  const line=$('drop'), slot=y=>{const b=tbody.getBoundingClientRect();return Math.max(0,Math.min(V.length,Math.round((y-b.top+tbody.scrollTop)/ROW)))}
+  let r=-1
+  const move=ev=>{
+    const b=tbody.getBoundingClientRect()
+    if(ev.clientY<b.top+10)sc.scrollTop-=ROW;else if(ev.clientY>b.bottom-10)sc.scrollTop+=ROW
+    r=slot(ev.clientY);line.style.top=b.top+r*ROW-tbody.scrollTop-1+'px';line.style.display='block'
+  }
+  const up=()=>{
+    removeEventListener('mousemove',move);removeEventListener('mouseup',up)
+    line.style.display='none';document.body.classList.remove('dragging')
+    if(r>=0)moveSel(r<V.length?V[r]:T.length)
+  }
+  document.body.classList.add('dragging')
+  addEventListener('mousemove',move);addEventListener('mouseup',up)
+})
 function indent(d){
   const f=flush();let ch=false,skip=-1
   for(const i of selIdx()){
@@ -740,6 +802,7 @@ document.addEventListener('keydown',e=>{
   else if(e.altKey&&e.shiftKey&&e.key==='ArrowLeft'){e.preventDefault();indent(-1)}
   else if(e.key==='Insert'){e.preventDefault();insertTask()}
   else if(ctrl&&e.key==='Delete'){e.preventDefault();delTasks()}
+  else if(ctrl&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();nudge(e.key==='ArrowUp'?-1:1)}
   else if(e.key==='Escape')closeMenus()
 })
 new ResizeObserver(()=>{sizeCanvas();if(S){renderTable();updateExtent();draw()}}).observe(sc)
