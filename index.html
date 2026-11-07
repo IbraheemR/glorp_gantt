@@ -642,12 +642,16 @@ function draw(){
     }
   }
   ctx.restore()
-  // task names right of each bar, over the arrows on a near-opaque backing so they stay readable
-  ctx.font='11px system-ui,sans-serif';ctx.textBaseline='middle'
+  // task names right of each bar, over the arrows on a near-opaque backing so they stay readable;
+  // parent names are bold and pinned inside the visible area so they never scroll out of view
+  ctx.textBaseline='middle'
   for(let r=r0;r<r1;r++){
-    const i=V[r], nm=T[i].name;if(!nm)continue
-    const x=Math.round(X(S.f[i]))+(!S.grp[i]&&T[i].dur===0?10:4), y=Y(i)
-    ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(x-1,y+3,ctx.measureText(nm).width+3,14)
+    const i=V[r], nm=T[i].name, g=S.grp[i];if(!nm)continue
+    ctx.font=(g?'bold ':'')+'11px system-ui,sans-serif'
+    const tw=ctx.measureText(nm).width, y=Y(i)
+    let x=Math.round(X(S.f[i]))+(!g&&T[i].dur===0?10:4)
+    if(g)x=Math.max(3,Math.min(x,W-tw-4))
+    ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(x-1,y+3,tw+3,14)
     ctx.fillStyle='#222';ctx.fillText(nm,x+.5,y+10)
   }
   header(W,X)
