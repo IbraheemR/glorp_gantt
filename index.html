@@ -1,0 +1,621 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Gantt</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:12px system-ui,sans-serif;color:#222;background:#fff;overflow:hidden}
+body{display:flex;flex-direction:column}
+#bar{display:flex;border-bottom:1px solid #bbb;background:#f3f3f3;user-select:none}
+.menu{position:relative}
+.menu>span{display:block;padding:3px 8px}
+.menu.open>span,.menu>span:hover{background:#dde}
+.dd{display:none;position:absolute;top:100%;left:0;z-index:10;background:#fff;border:1px solid #999;min-width:190px;box-shadow:2px 2px 4px #0003}
+.menu.open .dd{display:block}
+.dd div{display:flex;justify-content:space-between;gap:16px;padding:3px 8px}
+.dd div:hover{background:#dde}
+.dd i{font-style:normal;color:#888}
+.dd hr{margin:0;border:0;border-top:1px solid #ddd}
+#main{flex:1;display:flex;min-height:0}
+#left{display:flex;flex-direction:column;border-right:1px solid #999;flex:none}
+#thead,.row{display:flex}
+#thead{height:40px;border-bottom:1px solid #bbb;background:#f3f3f3;font-weight:600}
+#thead div{display:flex;align-items:flex-end;padding:3px;border-right:1px solid #ccc}
+#tbody{flex:1;overflow:hidden}
+.row{height:20px;border-bottom:1px solid #e4e4e4}
+.row>*{flex:none;height:19px;line-height:19px;padding:0 3px;border:0;border-right:1px solid #e4e4e4;font:inherit;color:inherit;background:transparent;outline:0}
+.row>input:focus{background:#fff;box-shadow:inset 0 0 0 1px #48c}
+.row .id{color:#888;text-align:right;cursor:default;user-select:none;background:#f7f7f7}
+.row.sel{background:#e3ecfa}
+.row.sel .id{background:#c9d9f2}
+.row.grp .n{font-weight:600}
+.row .calc{color:#888}
+.row .err{background:#fcc}
+.w0{width:34px}.w1{width:220px}.w2{width:84px}.w3{width:70px}.w4{width:40px}.w5{width:34px}
+.row>input[type=checkbox]{margin:0;accent-color:#48c}
+#right{flex:1;position:relative;min-width:0}
+#cv{position:absolute;left:0;top:0}
+#sc{position:absolute;inset:0;overflow:auto}
+#dlg{padding:0;border:1px solid #999;font:inherit;box-shadow:2px 2px 6px #0004}
+#dlg .hd{padding:3px;background:#f3f3f3;border-bottom:1px solid #bbb;font-weight:600}
+#dlg label{display:flex;gap:6px;align-items:center;padding:3px}
+#dlg input{font:inherit;padding:0 3px;height:19px;border:1px solid #bbb}
+#dlg .ft{display:flex;justify-content:flex-end;gap:3px;padding:3px;border-top:1px solid #ddd}
+#dlg button{font:inherit;padding:0 8px}
+#dlg .sub{padding:3px;border-top:1px solid #ddd;font-weight:600}
+#dlg .hr{display:flex;gap:3px;padding:0 3px 3px}
+#dlg .hr button{padding:0 5px}
+#dlg .hb{padding:0 3px 3px}
+#dlg .err{background:#fcc}
+#hols{max-height:300px;overflow:auto}
+</style></head><body>
+<div id="bar">
+ <div class="menu"><span>File</span><div class="dd">
+  <div data-a="new">New</div>
+  <div data-a="open">Open…<i>Ctrl+O</i></div><hr>
+  <div data-a="save">Save<i>Ctrl+S</i></div>
+  <div data-a="saveAs">Save As…<i>Ctrl+Shift+S</i></div><hr>
+  <div data-a="settings">Project Settings…</div>
+ </div></div>
+ <div class="menu"><span>Edit</span><div class="dd">
+  <div data-a="undo">Undo<i>Ctrl+Z</i></div><hr>
+  <div data-a="insert">Insert Task<i>Ins</i></div>
+  <div data-a="del">Delete Task<i>Ctrl+Del</i></div><hr>
+  <div data-a="indent">Indent<i>Alt+Shift+→</i></div>
+  <div data-a="outdent">Outdent<i>Alt+Shift+←</i></div>
+ </div></div>
+ <div class="menu"><span>View</span><div class="dd">
+  <div data-a="zoomIn">Zoom In</div>
+  <div data-a="zoomOut">Zoom Out</div>
+ </div></div>
+</div>
+<div id="main">
+ <div id="left">
+  <div id="thead"><div class="w0">ID</div><div class="w1">Name</div><div class="w2">Start</div><div class="w3">Pred</div><div class="w4">Dur</div><div class="w5">WIP</div></div>
+  <div id="tbody"></div>
+ </div>
+ <div id="right"><canvas id="cv"></canvas><div id="sc"><div id="sp"></div></div></div>
+</div>
+<dialog id="dlg"><form method="dialog">
+ <div class="hd">Project Settings</div>
+ <label>Start date<input id="pStart" class="w2"></label>
+ <div class="sub">Non-working periods</div>
+ <div id="hols"></div>
+ <div class="hb"><button type="button" id="hAdd">Add period</button></div>
+ <div class="ft"><button value="ok">OK</button><button value="cancel" formnovalidate>Cancel</button></div>
+</form></dialog>
+<input type="file" id="fin" accept=".json" hidden>
+<script>
+const ROW=20, HDR=40, MS=864e5
+const $=id=>document.getElementById(id)
+const tbody=$('tbody'), sc=$('sc'), sp=$('sp'), cv=$('cv'), ctx=cv.getContext('2d')
+let T=[], nextId=1, sel=new Set(), anchor=null, S, dw=16, origin=null, endDay=0
+let fh=null, fname='untitled.gantt.json', dirty=false, proj
+
+// ---- dates (integer days since epoch, UTC) ----
+const toDay=s=>{
+  const m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s.trim())
+  if(m) return Date.UTC(+m[1],m[2]-1,+m[3])/MS
+  const d=new Date(s); return isNaN(d)?null:Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/MS
+}
+const iso=d=>new Date(d*MS).toISOString().slice(0,10)
+const today=()=>{const d=new Date();return iso(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/MS)}
+
+// ---- model ----
+proj={start:today(),hol:[]}
+const newTask=lvl=>({id:nextId++,name:'',start:proj.start,dur:1,preds:[],lvl,wip:false})
+const subEnd=i=>{let j=i;while(j+1<T.length&&T[j+1].lvl>T[i].lvl)j++;return j}
+const fixLevels=()=>T.forEach((t,i)=>t.lvl=Math.max(0,Math.min(t.lvl,i?T[i-1].lvl+1:0)))
+const selIdx=()=>[...sel].map(id=>S.idx.get(id)).filter(i=>i!==undefined).sort((a,b)=>a-b)
+
+// Days blocked out by the project's non-working periods (inclusive ranges).
+function offDays(){
+  const off=new Set()
+  for(const h of proj.hol)for(let d=toDay(h.from),e=toDay(h.to);d<=e;d++)off.add(d)
+  return off
+}
+// Finish-to-start scheduling in working days. A leaf's own start is "start no earlier than";
+// its preds (and its ancestors' preds) and the project start can push it later.
+// Groups span their children. Also marks the critical (driving) path to the project finish.
+function schedule(){
+  const n=T.length, ps=toDay(proj.start), off=offDays(), idx=new Map(T.map((t,i)=>[t.id,i])), par=new Array(n).fill(-1)
+  const nextWork=d=>{while(off.has(d))d++;return d}
+  const addWork=(d,k)=>{while(k>0){if(!off.has(d))k--;d++}return d}
+  const grp=new Array(n).fill(false), kids=T.map(()=>[]), st=[]
+  for(let i=0;i<n;i++){
+    while(st.length&&T[st[st.length-1]].lvl>=T[i].lvl)st.pop()
+    if(st.length){par[i]=st[st.length-1];grp[par[i]]=true;kids[par[i]].push(i)}
+    st.push(i)
+  }
+  const s=[], f=[], cs=[], push=[], state=new Uint8Array(n), cstate=new Uint8Array(n); let cyc=false
+  function cons(i){
+    if(cstate[i]===2)return cs[i]
+    if(cstate[i]===1){cyc=true;return -Infinity}
+    cstate[i]=1
+    let c=par[i]>=0?cons(par[i]):-Infinity
+    for(const id of T[i].preds){const j=idx.get(id);if(j===undefined)continue;calc(j);if(state[j]===2)c=Math.max(c,f[j])}
+    cstate[i]=2;return cs[i]=c
+  }
+  function calc(i){
+    if(state[i]===2)return
+    if(state[i]===1){cyc=true;return}
+    state[i]=1
+    if(grp[i]){
+      let a=Infinity,b=-Infinity
+      for(const k of kids[i]){calc(k);if(state[k]===2){a=Math.min(a,s[k]);b=Math.max(b,f[k])}}
+      if(a===Infinity)a=b=toDay(T[i].start)
+      s[i]=a;f[i]=b;cons(i)
+    }else{
+      const c=cons(i), own=nextWork(Math.max(ps,toDay(T[i].start)))
+      s[i]=nextWork(Math.max(own,c));push[i]=s[i]>own;f[i]=addWork(s[i],T[i].dur)
+    }
+    state[i]=2
+  }
+  for(let i=0;i<n;i++)calc(i)
+  // Critical path: walk back from the leaves that finish last through the preds that set each start.
+  const crit=new Uint8Array(n), critLinks=new Set()
+  let end=-Infinity
+  for(let i=0;i<n;i++)if(!grp[i])end=Math.max(end,f[i])
+  function mark(i){
+    if(crit[i])return
+    crit[i]=1
+    for(let a=i;a>=0;a=par[a])for(const id of T[a].preds){
+      const j=idx.get(id)
+      if(j!==undefined&&nextWork(f[j])===s[i]){critLinks.add(j+'>'+a);markFin(j)}
+    }
+  }
+  function markFin(j){if(grp[j]){for(const k of kids[j])if(f[k]===f[j])markFin(k)}else mark(j)}
+  if(!cyc)for(let i=0;i<n;i++)if(!grp[i]&&f[i]===end)mark(i)
+  const work=i=>{let k=0;for(let d=s[i];d<f[i];d++)if(!off.has(d))k++;return k}
+  return {s,f,cs,push,grp,idx,cyc,off,crit,critLinks,work}
+}
+
+// ---- table ----
+function mkRow(){
+  const r=document.createElement('div');r.className='row'
+  r.innerHTML='<div class="id w0"></div><input class="n w1" data-c="name"><input class="w2" data-c="start"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip">'
+  return r
+}
+const setv=(el,v)=>{v=String(v);if(el.value!==v&&document.activeElement!==el)el.value=v}
+function renderTable(){
+  const n=T.length, R=tbody.children
+  while(R.length<n+1)tbody.appendChild(mkRow())
+  while(R.length>n+1)tbody.lastChild.remove()
+  for(let i=0;i<=n;i++){
+    const r=R[i], c=r.children, t=T[i], g=t&&S.grp[i]
+    r.dataset.i=i
+    r.className='row'+(g?' grp':'')+((t?sel.has(t.id):!n)?' sel':'')
+    c[0].textContent=t?i+1:''
+    setv(c[1],t?t.name:'');c[1].style.paddingLeft=3+(t?t.lvl*14:0)+'px'
+    setv(c[2],t?iso(S.s[i]):'');c[2].readOnly=g;c[2].classList.toggle('calc',!!t&&(g||S.push[i]))
+    setv(c[3],t?t.preds.map(id=>S.idx.get(id)+1).filter(x=>x).join(','):'')
+    setv(c[4],t?(g?S.work(i):t.dur):'');c[4].readOnly=g;c[4].classList.toggle('calc',!!g)
+    c[5].checked=!!t?.wip;c[5].disabled=!t
+  }
+  tbody.style.paddingBottom=ROW+(sc.offsetHeight-sc.clientHeight)+'px'
+}
+function markSel(){
+  [...tbody.children].forEach((r,i)=>r.classList.toggle('sel',!!T[i]&&sel.has(T[i].id)))
+  draw()
+}
+function focusCell(i,c){const r=tbody.children[i];if(r)r.children[c].focus()}
+function flashErr(i,c){
+  const el=tbody.children[i]?.querySelector(`[data-c="${c}"]`);if(!el)return
+  el.classList.add('err');setTimeout(()=>el.classList.remove('err'),800)
+}
+function parsePreds(v,self){
+  const out=[]
+  for(const p of v.split(/[,;\s]+/)){const t=T[parseInt(p)-1];if(t&&t.id!==self&&!out.includes(t.id))out.push(t.id)}
+  return out
+}
+function commit(i,c,v){
+  let t=T[i]
+  if(!t){if(!v.trim())return;t=newTask(T.length?T[T.length-1].lvl:0);T.push(t);setDirty(true)}
+  const before=JSON.stringify(t);let ok=true
+  if(c==='wip')t.wip=v
+  else if(c==='name')t.name=v
+  else if(c==='start'){const d=toDay(v);if(d===null)ok=false;else t.start=iso(d)}
+  else if(c==='dur'){const d=Math.round(+v);if(v.trim()===''||!(d>=0))ok=false;else t.dur=d}
+  else if(c==='pred'){const old=t.preds;t.preds=parsePreds(v,t.id);if(schedule().cyc){t.preds=old;ok=false}}
+  if(JSON.stringify(t)!==before)setDirty(true)
+  refresh()
+  if(!ok)flashErr(i,c)
+}
+// Commit any in-progress edit; returns where focus was so it can be restored.
+function flush(){
+  const a=document.activeElement
+  if(!a||!a.dataset.c)return null
+  const r=a.parentNode, i=+r.dataset.i, c=[...r.children].indexOf(a)
+  a.blur()
+  return {id:T[i]?.id,c}
+}
+function restore(f){
+  if(!f)return
+  const i=f.id===undefined?T.length:S.idx.get(f.id)
+  if(i!==undefined)focusCell(i,f.c)
+}
+
+tbody.addEventListener('change',e=>{const el=e.target;commit(+el.parentNode.dataset.i,el.dataset.c,el.type==='checkbox'?el.checked:el.value)})
+tbody.addEventListener('focusin',e=>{
+  const el=e.target;el._v=el.value
+  const t=T[+el.parentNode.dataset.i]
+  if(t&&!sel.has(t.id)){sel=new Set([t.id]);anchor=t.id;markSel()}
+})
+tbody.addEventListener('mousedown',e=>{
+  if(!e.target.classList.contains('id'))return
+  e.preventDefault()
+  const i=+e.target.parentNode.dataset.i, t=T[i]
+  if(!t)return
+  if(document.activeElement?.dataset.c)document.activeElement.blur()
+  if(e.shiftKey&&anchor!==null&&S.idx.has(anchor)){
+    const a=S.idx.get(anchor), lo=Math.min(a,i), hi=Math.max(a,i)
+    sel=new Set(T.slice(lo,hi+1).map(t=>t.id))
+  }else if(e.ctrlKey||e.metaKey){if(!sel.has(t.id))sel.add(t.id);else if(sel.size>1)sel.delete(t.id);anchor=t.id}
+  else{sel=new Set([t.id]);anchor=t.id}
+  markSel()
+})
+tbody.addEventListener('keydown',e=>{
+  const el=e.target;if(!el.dataset.c)return
+  const i=+el.parentNode.dataset.i, c=[...el.parentNode.children].indexOf(el)
+  if(e.key==='Escape'){el.value=el._v;el.blur();return}
+  const d=e.key==='Enter'||e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0
+  if(!d||e.altKey||e.shiftKey)return
+  e.preventDefault();el.blur();focusCell(i+d,c)
+})
+tbody.addEventListener('wheel',e=>{sc.scrollTop+=e.deltaY;e.preventDefault()},{passive:false})
+tbody.addEventListener('scroll',()=>{if(sc.scrollTop!==tbody.scrollTop)sc.scrollTop=tbody.scrollTop})
+sc.addEventListener('scroll',()=>{tbody.scrollTop=sc.scrollTop;draw()})
+
+// ---- edit commands ----
+function insertTask(){
+  flush()
+  const ix=selIdx(), i=ix.length?ix[0]:T.length, ref=T[i]
+  const t=newTask(ref?ref.lvl:T.length?T[T.length-1].lvl:0)
+  if(ref)t.start=iso(S.s[i])
+  T.splice(i,0,t);sel=new Set([t.id]);anchor=t.id
+  setDirty(true);refresh();focusCell(i,1)
+}
+function delTasks(){
+  const f=flush(), ix=selIdx(), kill=new Set()
+  for(const i of ix)for(let j=i,e=subEnd(i);j<=e;j++)kill.add(T[j].id)
+  if(!kill.size)return
+  T=T.filter(t=>!kill.has(t.id))
+  T.forEach(t=>t.preds=t.preds.filter(p=>!kill.has(p)))
+  // the row that slid into the first deleted slot takes the highlight
+  const i=Math.min(ix[0],T.length-1)
+  sel=new Set(T[i]?[T[i].id]:[]);anchor=T[i]?.id??null
+  fixLevels();setDirty(true);refresh()
+  if(f)focusCell(Math.max(i,0),f.c)
+}
+function indent(d){
+  const f=flush();let ch=false,skip=-1
+  for(const i of selIdx()){
+    if(i<=skip)continue
+    const e=subEnd(i);skip=e
+    if(d>0?i>0&&T[i-1].lvl>=T[i].lvl:T[i].lvl>0){for(let j=i;j<=e;j++)T[j].lvl+=d;ch=true}
+  }
+  if(ch){setDirty(true);refresh()}
+  restore(f)
+}
+
+// ---- undo: a snapshot is recorded whenever refresh() sees the model change ----
+let hist=[], savedSnap=null
+const snap=()=>JSON.stringify({proj,nextId,T})
+function record(){const s=snap();if(hist[hist.length-1]!==s){hist.push(s);if(hist.length>200)hist.shift();persistHist()}}
+function resetHist(){hist=[snap()];savedSnap=hist[0];persistHist()}
+// History lives in localStorage (not the file); drop the oldest steps if storage is full.
+function persistHist(){
+  for(;;){
+    try{localStorage.setItem('ganttHist',JSON.stringify({hist,saved:savedSnap}));return}
+    catch{if(hist.length<2)return;hist.splice(0,Math.ceil(hist.length/4))}
+  }
+}
+function undo(){
+  const f=flush()
+  if(hist.length>1){
+    hist.pop()
+    const st=JSON.parse(hist[hist.length-1]);T=st.T;proj={hol:[],...st.proj};nextId=st.nextId
+    refresh();setDirty(hist[hist.length-1]!==savedSnap);persistHist()
+  }
+  restore(f)
+}
+
+// ---- files ----
+const FTYPES=[{description:'Gantt JSON',accept:{'application/json':['.json']}}]
+function setDirty(v){dirty=v;document.title=(dirty?'* ':'')+fname+' - Gantt';persist()}
+function persist(){try{localStorage.setItem('gantt',JSON.stringify({fname,dirty,doc:serialize()}))}catch{}}
+// File handles can't go in localStorage, so the open file's handle is kept in IndexedDB.
+function idb(fn){
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open('gantt',1)
+    r.onupgradeneeded=()=>r.result.createObjectStore('kv')
+    r.onerror=()=>rej(r.error)
+    r.onsuccess=()=>{const tx=r.result.transaction('kv','readwrite'),q=fn(tx.objectStore('kv'));tx.oncomplete=()=>res(q.result);tx.onerror=()=>rej(tx.error)}
+  })
+}
+const saveHandle=()=>idb(s=>fh?s.put(fh,'fh'):s.delete('fh')).catch(()=>{})
+function serialize(){return JSON.stringify({version:1,project:proj,tasks:T.map(({id,name,start,dur,preds,lvl,wip})=>({id,name,start,dur,preds,lvl,wip}))},null,1)}
+function load(txt){
+  const doc=JSON.parse(txt), tasks=doc.tasks
+  if(!Array.isArray(tasks))throw Error('Not a gantt file')
+  const ps=toDay(String(doc.project?.start??''))
+  const hol=(Array.isArray(doc.project?.hol)?doc.project.hol:[]).map(h=>[String(h.name??''),toDay(String(h.from??'')),toDay(String(h.to??''))])
+    .filter(h=>h[1]!==null&&h[2]!==null).map(([name,a,b])=>({name,from:iso(Math.min(a,b)),to:iso(Math.max(a,b))}))
+  proj={start:ps!==null?iso(ps):today(),hol}
+  T=tasks.map(t=>({id:+t.id,name:String(t.name??''),start:toDay(String(t.start??''))!==null?iso(toDay(t.start)):today(),
+    dur:Math.max(0,Math.round(+t.dur)||0),preds:Array.isArray(t.preds)?t.preds.map(Number):[],lvl:Math.max(0,t.lvl|0),wip:!!t.wip}))
+  nextId=T.reduce((m,t)=>Math.max(m,t.id),0)+1
+  fixLevels();sel.clear();origin=null
+  refresh();resetHist();sc.scrollTop=0;sc.scrollLeft=0
+}
+const okDiscard=()=>!dirty||confirm('Discard unsaved changes?')
+function newFile(){
+  if(!okDiscard())return
+  T=[];nextId=1;proj={start:today(),hol:[]};sel.clear();fh=null;fname='untitled.gantt.json';origin=null
+  setDirty(false);refresh();resetHist();saveHandle()
+}
+async function openFile(){
+  flush()
+  if(!okDiscard())return
+  if(!window.showOpenFilePicker)return $('fin').click()
+  try{
+    const [h]=await showOpenFilePicker({types:FTYPES}), f=await h.getFile()
+    load(await f.text());fh=h;fname=f.name;setDirty(false);saveHandle()
+  }catch(e){if(e.name!=='AbortError')alert(e.message)}
+}
+$('fin').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return
+  try{load(await f.text());fh=null;fname=f.name;setDirty(false);saveHandle()}catch(err){alert(err.message)}
+}
+async function save(as){
+  const f=flush(), txt=serialize()
+  if(window.showSaveFilePicker){
+    try{
+      if(as||!fh){fh=await showSaveFilePicker({suggestedName:fname,types:FTYPES});saveHandle()}
+      else if(await fh.queryPermission({mode:'readwrite'})!=='granted')await fh.requestPermission({mode:'readwrite'})
+      const w=await fh.createWritable();await w.write(txt);await w.close()
+      fname=fh.name;setDirty(false);savedSnap=snap();persistHist()
+    }catch(e){if(e.name!=='AbortError')alert(e.message)}
+  }else{
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=fname;a.click()
+    URL.revokeObjectURL(a.href);setDirty(false);savedSnap=snap();persistHist()
+  }
+  restore(f)
+}
+function holRow(h){
+  const r=document.createElement('div');r.className='hr'
+  r.innerHTML='<input class="w1" placeholder="Name"><input class="w2" placeholder="From"><input class="w2" placeholder="To"><button type="button" title="Remove">×</button>'
+  const c=r.children;c[0].value=h.name;c[1].value=h.from;c[2].value=h.to
+  c[3].onclick=()=>r.remove()
+  $('hols').appendChild(r);return r
+}
+$('hAdd').onclick=()=>holRow({name:'',from:'',to:''}).children[0].focus()
+function settings(){
+  const f=flush(), dlg=$('dlg'), inp=$('pStart')
+  inp.value=proj.start
+  $('hols').innerHTML='';proj.hol.forEach(holRow)
+  dlg.onclose=()=>restore(f)
+  dlg.returnValue='';dlg.showModal();inp.select()
+}
+// Validate on OK; invalid fields flash red and keep the dialog open.
+$('dlg').querySelector('form').onsubmit=e=>{
+  if(e.submitter?.value!=='ok')return
+  const bad=el=>{el.classList.add('err');setTimeout(()=>el.classList.remove('err'),800);e.preventDefault()}
+  const d=toDay($('pStart').value);if(d===null)bad($('pStart'))
+  const hol=[]
+  for(const r of $('hols').children){
+    const [n,a,b]=r.children, x=toDay(a.value), y=toDay(b.value)
+    if(!n.value.trim()&&!a.value.trim()&&!b.value.trim())continue
+    if(x===null)bad(a);if(y===null&&b.value.trim())bad(b)
+    if(x!==null&&(y!==null||!b.value.trim())){const z=y??x;hol.push({name:n.value,from:iso(Math.min(x,z)),to:iso(Math.max(x,z))})}
+  }
+  if(e.defaultPrevented)return
+  hol.sort((p,q)=>p.from<q.from?-1:1)
+  const next={start:iso(d),hol}
+  if(JSON.stringify(next)!==JSON.stringify(proj)){proj=next;setDirty(true);refresh()}
+}
+
+// ---- timeline ----
+// The timeline begins at the project start; nothing can be scheduled before it.
+function updateExtent(){
+  const ps=toDay(proj.start);let b=ps
+  for(let i=0;i<T.length;i++)b=Math.max(b,S.f[i])
+  if(origin===null){origin=ps;endDay=b+60}
+  else{
+    endDay=Math.max(endDay,b+60)
+    if(ps!==origin){const dx=(origin-ps)*dw;origin=ps;sp.style.width=Math.max((endDay-origin)*dw,sc.clientWidth)+'px';sc.scrollLeft+=dx}
+  }
+  sp.style.width=Math.max((endDay-origin)*dw,sc.clientWidth)+'px'
+  sp.style.height=HDR+(T.length+2)*ROW+'px'
+  layout()
+}
+function zoom(f){
+  const mid=origin+(sc.scrollLeft+sc.clientWidth/2)/dw
+  dw=Math.min(64,Math.max(0.5,dw*f))
+  updateExtent();sc.scrollLeft=(mid-origin)*dw-sc.clientWidth/2;draw()
+}
+function sizeCanvas(){
+  const w=sc.clientWidth,h=sc.clientHeight,r=devicePixelRatio||1
+  cv.width=w*r;cv.height=h*r;cv.style.width=w+'px';cv.style.height=h+'px'
+  ctx.setTransform(r,0,0,r,0,0)
+}
+const P=v=>Math.round(v)+.5
+function tri(pts){ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let k=2;k<pts.length;k+=2)ctx.lineTo(pts[k],pts[k+1]);ctx.closePath();ctx.fill()}
+function draw(){
+  if(!S)return
+  const W=sc.clientWidth,H=sc.clientHeight,sl=sc.scrollLeft,st=sc.scrollTop,n=T.length
+  const X=d=>(d-origin)*dw-sl, Y=i=>HDR+i*ROW-st
+  const ms=k=>!S.grp[k]&&T[k].dur===0
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
+  ctx.fillStyle='#e3ecfa'
+  for(const i of selIdx())ctx.fillRect(0,Y(i),W,ROW)
+  // non-working periods
+  ctx.fillStyle='rgba(0,0,0,.08)'
+  for(let d=origin+Math.floor(sl/dw),e=origin+Math.ceil((sl+W)/dw);d<=e;d++){
+    if(!S.off.has(d))continue
+    const a=d;while(S.off.has(d+1)&&d<e)d++
+    ctx.fillRect(X(a),HDR,(d+1-a)*dw,H)
+  }
+  const i0=Math.max(0,Math.floor(st/ROW)), i1=Math.min(n,Math.ceil((st+H)/ROW))
+  ctx.strokeStyle='#eee';ctx.lineWidth=1;ctx.beginPath()
+  for(let i=i0;i<=i1;i++){const y=P(Y(i)+ROW-1);ctx.moveTo(0,y);ctx.lineTo(W,y)}
+  ctx.stroke()
+  // week separators (Sun|Mon)
+  if(dw*7>=14){
+    ctx.strokeStyle='#ddd';ctx.beginPath()
+    for(let d=unitStart('week',origin+Math.floor(sl/dw));X(d)<=W;d+=7){const x=P(X(d));ctx.moveTo(x,HDR);ctx.lineTo(x,H)}
+    ctx.stroke()
+  }
+  // today line, at the middle of the current day
+  const tx=P(X(toDay(today())+.5))
+  ctx.strokeStyle='#e33';ctx.beginPath();ctx.moveTo(tx,HDR);ctx.lineTo(tx,H);ctx.stroke()
+  // bars
+  for(let i=i0;i<i1;i++){
+    const y=Y(i), x=Math.round(X(S.s[i])), x2=Math.round(X(S.f[i]))
+    if(S.grp[i]){
+      ctx.fillStyle='#333';ctx.fillRect(x,y+6,x2-x,5)
+      tri([x,y+11,x+5,y+11,x,y+15]);tri([x2,y+11,x2-5,y+11,x2,y+15])
+    }else if(T[i].dur===0){
+      ctx.fillStyle=S.crit[i]?'#c22':'#222';tri([x,y+4,x+6,y+10,x,y+16,x-6,y+10])
+    }else{
+      const c=S.crit[i]
+      ctx.fillStyle=c?'#e77':'#6b9be0';ctx.fillRect(x,y+5,x2-x,10)
+      ctx.strokeStyle=c?'#b22':'#3a6bb5';ctx.strokeRect(x+.5,y+5.5,x2-x-1,9)
+    }
+  }
+  // dependencies (routed in content coordinates by layout()); critical links drawn last, on top
+  ctx.save();ctx.translate(-sl,-st)
+  for(const c of [false,true]){
+    ctx.strokeStyle=ctx.fillStyle=c?'#d22':'#777';ctx.beginPath()
+    const vis=[]
+    for(const l of S.links){
+      if(l.crit!==c||Math.max(l.y1,l.y2)<st+HDR-4||Math.min(l.y1,l.y2)>st+H+4)continue
+      const p=l.pts;ctx.moveTo(p[0]+.5,p[1]+.5)
+      for(let k=2;k<p.length;k+=2)ctx.lineTo(p[k]+.5,p[k+1]+.5)
+      vis.push(l)
+    }
+    ctx.stroke()
+    for(const l of vis){const x=l.pts[l.pts.length-2]+1,y=l.y2+.5;tri([x-5,y-3.5,x-5,y+3.5,x,y])}
+  }
+  ctx.restore()
+  header(W,X)
+}
+// Route each dependency so arrows don't share segments: exits/entries are spread over the
+// bar height, and every vertical run gets its own free channel.
+function layout(){
+  const X=d=>Math.round((d-origin)*dw), Y=i=>HDR+i*ROW
+  const ms=k=>!S.grp[k]&&T[k].dur===0, kind=k=>S.grp[k]?[8,2]:ms(k)?[10,3]:[10,4] // [centre, half-spread]
+  const links=[], outs=new Map(), ins=new Map()
+  const add=(m,k,l)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(l)}
+  T.forEach((t,i)=>t.preds.forEach(id=>{
+    const j=S.idx.get(id);if(j===undefined)return
+    const l={j,i,crit:S.critLinks.has(j+'>'+i)};links.push(l);add(outs,j,l);add(ins,i,l)
+  }))
+  const spread=(m,by,key)=>m.forEach((ls,k)=>{
+    ls.sort((a,b)=>a[by]-b[by])
+    const [c,h]=kind(k), q=ls.length, step=q>1?Math.min(3,2*h/(q-1)):0
+    ls.forEach((l,r)=>l[key]=Y(k)+c+Math.round((r-(q-1)/2)*step))
+  })
+  spread(outs,'i','y1');spread(ins,'j','y2')
+  const V=new Map(), H=new Map()
+  const free=(M,c,a,b)=>{for(let o=-1;o<=1;o++)for(const [p,q] of M.get(c+o)||[])if(a<=q+2&&b>=p-2)return false;return true}
+  const take=(M,c,a,b)=>{const A=Math.min(a,b),B=Math.max(a,b);if(!M.has(c))M.set(c,[]);M.get(c).push([A,B]);return c}
+  const pick=(M,cands,a,b)=>{const A=Math.min(a,b),B=Math.max(a,b);for(const c of cands)if(free(M,c,A,B))return take(M,c,A,B);return take(M,cands[0],A,B)}
+  const range=(from,to,step)=>{const r=[];for(let c=from;step>0?c<=to:c>=to;c+=step)r.push(c);return r.length?r:[from]}
+  for(const l of links){
+    const {i,j,y1,y2}=l, x1=X(S.f[j])+(ms(j)?6:0), x2=X(S.s[i])-(ms(i)?6:0)
+    if(x2-x1>=10){
+      const cx=pick(V,range(x2-6,x1+3,-3),y1,y2)
+      l.pts=[x1,y1,cx,y1,cx,y2,x2,y2]
+    }else{
+      // doubles back: drop to the row boundary next to the predecessor, run left, then into the successor
+      const yb0=i>j?Y(j)+ROW:Y(j), yb=pick(H,[0,2,-2,4,-4].map(o=>yb0+o),x2-6,x1+3)
+      const ax=pick(V,range(x1+3,x1+15,3),y1,yb), bx=pick(V,range(x2-6,x2-18,-3),yb,y2)
+      l.pts=[x1,y1,ax,y1,ax,yb,bx,yb,bx,y2,x2,y2]
+    }
+  }
+  S.links=links
+}
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+function unitStart(u,d){
+  const t=new Date(d*MS)
+  return u==='day'?d:u==='week'?d-((d+3)%7+7)%7:u==='month'?Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),1)/MS:Date.UTC(t.getUTCFullYear(),0,1)/MS
+}
+function unitNext(u,d){
+  const t=new Date(d*MS)
+  return u==='day'?d+1:u==='week'?d+7:u==='month'?Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,1)/MS:Date.UTC(t.getUTCFullYear()+1,0,1)/MS
+}
+function unitLabel(u,d,w){
+  const t=new Date(d*MS)
+  if(u==='day'||u==='week')return String(t.getUTCDate())
+  if(u==='year')return String(t.getUTCFullYear())
+  return w>=60?MON[t.getUTCMonth()]+' '+t.getUTCFullYear():w>=26?MON[t.getUTCMonth()]:MON[t.getUTCMonth()][0]
+}
+function header(W,X){
+  ctx.fillStyle='#f3f3f3';ctx.fillRect(0,0,W,HDR)
+  ctx.strokeStyle='#bbb';ctx.beginPath();ctx.moveTo(0,19.5);ctx.lineTo(W,19.5);ctx.moveTo(0,39.5);ctx.lineTo(W,39.5);ctx.stroke()
+  const d0=origin+Math.floor(sc.scrollLeft/dw), d1=origin+Math.ceil((sc.scrollLeft+W)/dw)
+  const [top,bot]=dw>=16?['month','day']:dw>=4?['month','week']:dw>=1.2?['year','month']:['year','year']
+  ctx.font='11px system-ui,sans-serif';ctx.textBaseline='middle'
+  for(const [y,u] of [[0,top],[20,bot]]){
+    ctx.strokeStyle='#ccc';ctx.beginPath()
+    for(let d=unitStart(u,d0);d<=d1;){
+      const nx=unitNext(u,d), xa=X(d), xb=X(nx), xl=Math.max(xa,0)
+      ctx.moveTo(P(xa),y);ctx.lineTo(P(xa),y+19)
+      const s=unitLabel(u,d,xb-xa), tw=ctx.measureText(s).width
+      ctx.fillStyle='#333'
+      if(u==='day'){if(xb-xa>=tw+2)ctx.fillText(s,(xa+xb-tw)/2,y+10)}
+      else if(xb-xl>tw+6)ctx.fillText(s,xl+3,y+10)
+      d=nx
+    }
+    ctx.stroke()
+  }
+}
+function refresh(){
+  S=schedule()
+  // keep at least one row highlighted (the empty entry row when there are no tasks)
+  for(const id of sel)if(!S.idx.has(id))sel.delete(id)
+  if(!sel.size&&T.length){sel.add(T[0].id);anchor=T[0].id}
+  renderTable();updateExtent();draw();record();persist()}
+
+// ---- menus & keys ----
+const closeMenus=()=>document.querySelectorAll('.menu.open').forEach(m=>m.classList.remove('open'))
+document.querySelectorAll('.menu>span').forEach(s=>{
+  s.onmousedown=e=>{e.preventDefault();const m=s.parentNode,o=m.classList.contains('open');closeMenus();if(!o)m.classList.add('open')}
+  s.onmouseenter=()=>{if(document.querySelector('.menu.open')){closeMenus();s.parentNode.classList.add('open')}}
+})
+const ACT={settings,undo,new:newFile,open:openFile,save:()=>save(false),saveAs:()=>save(true),insert:insertTask,del:delTasks,
+  indent:()=>indent(1),outdent:()=>indent(-1),zoomIn:()=>zoom(1.5),zoomOut:()=>zoom(1/1.5)}
+document.querySelectorAll('.dd div').forEach(d=>{
+  d.onmousedown=e=>e.preventDefault()
+  d.onclick=()=>{closeMenus();ACT[d.dataset.a]()}
+})
+document.addEventListener('mousedown',e=>{if(!e.target.closest('.menu'))closeMenus()})
+document.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase(), ctrl=e.ctrlKey||e.metaKey
+  if(ctrl&&k==='s'){e.preventDefault();save(e.shiftKey)}
+  else if(ctrl&&k==='o'){e.preventDefault();openFile()}
+  else if(ctrl&&k==='z'&&!e.shiftKey){
+    // mid-edit (or in the settings dialog) leave Ctrl+Z to the text field
+    const a=document.activeElement
+    if(a.tagName==='INPUT'&&(!a.dataset.c||a.value!==a._v))return
+    e.preventDefault();undo()
+  }
+  else if(e.altKey&&e.shiftKey&&e.key==='ArrowRight'){e.preventDefault();indent(1)}
+  else if(e.altKey&&e.shiftKey&&e.key==='ArrowLeft'){e.preventDefault();indent(-1)}
+  else if(e.key==='Insert'){e.preventDefault();insertTask()}
+  else if(ctrl&&e.key==='Delete'){e.preventDefault();delTasks()}
+  else if(e.key==='Escape')closeMenus()
+})
+new ResizeObserver(()=>{sizeCanvas();if(S){renderTable();updateExtent();draw()}}).observe(sc)
+try{
+  let h=null,last=null
+  try{h=JSON.parse(localStorage.getItem('ganttHist'));last=JSON.parse(h.hist[h.hist.length-1])}catch{}
+  const s=JSON.parse(localStorage.getItem('gantt'));load(s.doc);fname=s.fname;setDirty(s.dirty)
+  // load() reset the history; put the stored one back if it ends at the restored state
+  if(last&&JSON.stringify([last.proj,last.T])===JSON.stringify([proj,T])){nextId=last.nextId;hist=h.hist;savedSnap=h.saved}
+  else if(s.dirty)savedSnap=null
+  persistHist()
+  idb(s=>s.get('fh')).then(h=>{if(h)fh=h}).catch(()=>{})
+}catch{setDirty(false);refresh();resetHist()}
+</script>
+</body></html>
