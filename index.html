@@ -11,7 +11,7 @@ body{display:flex;flex-direction:column}
 .dd{display:none;position:absolute;top:100%;left:0;z-index:10;background:#fff;border:1px solid #999;min-width:190px;box-shadow:2px 2px 4px #0003}
 .menu.open .dd{display:block}
 .dd div{display:flex;justify-content:space-between;gap:16px;padding:3px 8px}
-.dd div:hover{background:#dde}
+.dd div:hover,.dd div.hl{background:#dde}
 .dd i{font-style:normal;color:#888}
 .dd hr{margin:0;border:0;border-top:1px solid #ddd}
 #main{flex:1;display:flex;min-height:0}
@@ -667,7 +667,10 @@ function rangeFilter(){
 $('xAll').onclick=()=>setCollapsed(false);$('cAll').onclick=()=>setCollapsed(true)
 
 // ---- menus & keys ----
-const closeMenus=()=>document.querySelectorAll('.menu.open').forEach(m=>m.classList.remove('open'))
+const closeMenus=()=>{
+  document.querySelectorAll('.menu.open').forEach(m=>m.classList.remove('open'))
+  document.querySelectorAll('.dd .hl').forEach(d=>d.classList.remove('hl'))
+}
 document.querySelectorAll('.menu>span').forEach(s=>{
   s.onmousedown=e=>{e.preventDefault();const m=s.parentNode,o=m.classList.contains('open');closeMenus();if(!o)m.classList.add('open')}
   s.onmouseenter=()=>{if(document.querySelector('.menu.open')){closeMenus();s.parentNode.classList.add('open')}}
@@ -680,6 +683,41 @@ document.querySelectorAll('.dd div').forEach(d=>{
   d.onclick=()=>{closeMenus();ACT[d.dataset.a]()}
 })
 document.addEventListener('mousedown',e=>{if(!e.target.closest('.menu'))closeMenus()})
+// Access keys: Alt+first letter opens a menu; in an open menu an item's first letter runs it
+// (when several share the letter, repeats cycle and Enter runs), arrows move, Esc closes.
+const menus=[...document.querySelectorAll('.menu')], items=m=>[...m.querySelectorAll('.dd div')]
+const firstKey=el=>el.textContent.trim()[0].toLowerCase()
+function underline(el){
+  const t=el.firstChild
+  el.insertBefore(Object.assign(document.createElement('u'),{textContent:t.textContent[0]}),t)
+  t.textContent=t.textContent.slice(1)
+}
+menus.forEach(m=>underline(m.firstElementChild));document.querySelectorAll('.dd div').forEach(underline)
+const openMenu=m=>{closeMenus();m.classList.add('open')}
+document.addEventListener('keydown',e=>{
+  const open=document.querySelector('.menu.open'), k=e.key.length===1?e.key.toLowerCase():e.key
+  if(e.altKey&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey){
+    const m=menus.find(m=>firstKey(m.firstElementChild)===k)
+    if(m){e.preventDefault();e.stopPropagation();open===m?closeMenus():openMenu(m)}
+    return
+  }
+  if(!open||e.ctrlKey||e.metaKey||e.altKey)return
+  const its=items(open), n=its.length, cur=its.findIndex(d=>d.classList.contains('hl'))
+  let hl=null
+  if(k==='Escape')closeMenus()
+  else if(k==='ArrowDown')hl=(cur+1)%n
+  else if(k==='ArrowUp')hl=cur<=0?n-1:cur-1
+  else if(k==='ArrowLeft'||k==='ArrowRight')openMenu(menus[(menus.indexOf(open)+(k==='ArrowRight'?1:menus.length-1))%menus.length])
+  else if(k==='Enter'){if(cur>=0)its[cur].click()}
+  else if(k.length===1){
+    const ms=its.filter(d=>firstKey(d)===k)
+    if(ms.length===1)ms[0].click()
+    else if(ms.length)hl=its.indexOf(ms.find(d=>its.indexOf(d)>cur)??ms[0])
+  }
+  else return
+  e.preventDefault();e.stopPropagation()
+  if(hl!==null)its.forEach((d,j)=>d.classList.toggle('hl',j===hl))
+},true)
 document.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase(), ctrl=e.ctrlKey||e.metaKey
   if(ctrl&&k==='s'){e.preventDefault();save(e.shiftKey)}
