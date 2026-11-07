@@ -144,7 +144,7 @@ function offDays(){
 }
 // Finish-to-start scheduling in working days. A leaf's own start is "start no earlier than";
 // its preds (and its ancestors' preds) and the project start can push it later.
-// Groups span their children. Also marks the critical (driving) path to the project finish.
+// Groups span their children. Also marks the driving path of each goal task.
 function schedule(){
   const n=T.length, ps=toDay(proj.start), off=offDays(), idx=new Map(T.map((t,i)=>[t.id,i])), par=new Array(n).fill(-1)
   const nextWork=d=>{while(off.has(d))d++;return d}
@@ -181,12 +181,10 @@ function schedule(){
     state[i]=2
   }
   for(let i=0;i<n;i++)calc(i)
-  // Critical paths: walk back through the preds that set each start, first from every goal task
-  // (colour 2, 3, ... in task order), then from the leaves that finish last (colour 1, red).
-  // crit[i] / critLinks.get('j>a') hold the colour; where paths merge the first one keeps it.
+  // Critical paths: walk back from every goal task (colour 1, 2, ... in task order) through the
+  // preds that set each start. crit[i] / critLinks.get('j>a') hold the colour; where paths merge
+  // the first one keeps it.
   const crit=new Uint8Array(n), critLinks=new Map()
-  let end=-Infinity
-  for(let i=0;i<n;i++)if(!grp[i])end=Math.max(end,f[i])
   function mark(i,c){
     if(crit[i])return
     crit[i]=c
@@ -198,8 +196,7 @@ function schedule(){
   function markFin(j,c){if(grp[j]){for(const k of kids[j])if(f[k]===f[j])markFin(k,c)}else mark(j,c)}
   if(!cyc){
     let g=0
-    for(let i=0;i<n;i++)if(T[i].goal)markFin(i,2+g++%(CRIT.length-2))
-    for(let i=0;i<n;i++)if(!grp[i]&&f[i]===end)mark(i,1)
+    for(let i=0;i<n;i++)if(T[i].goal)markFin(i,1+g++%(CRIT.length-1))
   }
   const work=i=>{let k=0;for(let d=s[i];d<f[i];d++)if(!off.has(d))k++;return k}
   return {s,f,cs,push,grp,par,idx,cyc,off,crit,critLinks,work}
