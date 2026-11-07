@@ -292,6 +292,10 @@ tbody.addEventListener('focusin',e=>{
   const t=T[+rowOf(el).dataset.i]
   if(t&&!sel.has(t.id)){sel=new Set([t.id]);anchor=t.id;markSel()}
 })
+// Entering a text cell selects all of it; swallow the mouseup of that click so it doesn't deselect.
+tbody.addEventListener('focusin',e=>{const el=e.target;if(el.type==='text'||el.type===''){el.select();el._fresh=true}})
+tbody.addEventListener('mouseup',e=>{if(e.target._fresh){e.preventDefault();e.target._fresh=false}})
+tbody.addEventListener('mousedown',e=>{if(document.activeElement===e.target)e.target._fresh=false})
 tbody.addEventListener('mousedown',e=>{
   const tg=e.target.classList.contains('tg')
   if(!tg&&!e.target.classList.contains('id'))return
