@@ -691,9 +691,10 @@ function underline(el){
   // underline the key letter, preferring the start of a word ("Save _As")
   const t=el.firstChild, x=t.textContent, lx=x.toLowerCase(), c=firstKey(el)
   let k=[...lx].findIndex((ch,i)=>ch===c&&(i===0||lx[i-1]===' '));if(k<0)k=Math.max(0,lx.indexOf(c))
-  el.insertBefore(document.createTextNode(x.slice(0,k)),t)
-  el.insertBefore(Object.assign(document.createElement('u'),{textContent:x[k]}),t)
-  t.textContent=x.slice(k+1)
+  // one span for the label so the flex layout keeps it together, apart from the shortcut
+  const lab=document.createElement('span')
+  lab.append(x.slice(0,k),Object.assign(document.createElement('u'),{textContent:x[k]}),x.slice(k+1))
+  t.replaceWith(lab)
 }
 menus.forEach(m=>underline(m.firstElementChild));document.querySelectorAll('.dd div').forEach(underline)
 const openMenu=m=>{closeMenus();m.classList.add('open')}
