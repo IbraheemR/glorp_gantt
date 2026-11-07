@@ -528,9 +528,10 @@ function draw(){
     for(let d=unitStart('week',origin+Math.floor(sl/dw));X(d)<=W;d+=7){const x=P(X(d));ctx.moveTo(x,HDR);ctx.lineTo(x,H)}
     ctx.stroke()
   }
-  // today line, at the middle of the current day
-  const tx=P(X(toDay(today())+.5))
-  ctx.strokeStyle='#e33';ctx.beginPath();ctx.moveTo(tx,HDR);ctx.lineTo(tx,H);ctx.stroke()
+  // date-range filter period in green, today in light red
+  const fa=toDay(filt.from), fb=toDay(filt.to)
+  if(filt.range&&fa!==null&&fb!==null){ctx.fillStyle='rgba(40,170,40,.15)';ctx.fillRect(X(Math.min(fa,fb)),HDR,(Math.abs(fb-fa)+1)*dw,H)}
+  ctx.fillStyle='rgba(255,60,60,.18)';ctx.fillRect(X(toDay(today())),HDR,dw,H)
   // bars
   for(let r=r0;r<r1;r++){
     const i=V[r], y=Y(i), x=Math.round(X(S.s[i])), x2=Math.round(X(S.f[i]))
@@ -651,12 +652,16 @@ function showFbar(){
   $('fCrit').checked=filt.crit;$('fRange').checked=filt.range;$('fFrom').value=filt.from;$('fTo').value=filt.to
   for(const k of ['fFrom','fTo'])$(k).classList.toggle('err',filt.range&&!!$(k).value.trim()&&toDay($(k).value)===null)
 }
-function setFilter(f){filt={...filt,...f};showFbar();refreshView()}
+function setFilter(f){
+  filt={...filt,...f}
+  // an empty date range defaults to today .. a week from today
+  if(filt.range){const d=toDay(today());if(!filt.from)filt.from=iso(d);if(!filt.to)filt.to=iso(d+7)}
+  showFbar();refreshView()
+}
 for(const k of ['fCrit','fRange','fFrom','fTo'])$(k).onchange=()=>setFilter({crit:$('fCrit').checked,range:$('fRange').checked,from:$('fFrom').value.trim(),to:$('fTo').value.trim()})
 $('fClear').onclick=()=>setFilter({crit:false,range:false})
 function rangeFilter(){
-  const d=toDay(today())
-  setFilter({range:true,from:filt.from||iso(d),to:filt.to||iso(d+28)})
+  setFilter({range:true})
   $('fFrom').select()
 }
 $('xAll').onclick=()=>setCollapsed(false);$('cAll').onclick=()=>setCollapsed(true)
