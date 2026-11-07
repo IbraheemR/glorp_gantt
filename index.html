@@ -90,7 +90,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 </div>
 <div id="main">
  <div id="left">
-  <div id="thead"><div class="w6"></div><div class="w0">ID</div><div class="w1">Name<span><button id="xAll" title="Expand all">+</button><button id="cAll" title="Collapse all">−</button></span></div><div class="w2">Start</div><div class="w3">Pred</div><div class="w4">Dur</div><div class="w5">WIP</div><div class="w5">24h</div></div>
+  <div id="thead"><div class="w6"></div><div class="w0">ID</div><div class="w1">Name<span><button id="xAll" title="Expand all">+</button><button id="cAll" title="Collapse all">−</button></span></div><div class="w2">Start</div><div class="w3">Pred</div><div class="w4">Dur</div><div class="w5">WIP</div><div class="w5">24h</div><div class="w5">Goal</div></div>
   <div id="tbody"></div>
  </div>
  <div id="right"><canvas id="cv"></canvas><div id="sc"><div id="sp"></div></div></div>
@@ -130,7 +130,8 @@ const today=()=>{const d=new Date();return iso(Date.UTC(d.getFullYear(),d.getMon
 
 // ---- model ----
 proj={start:today(),hol:[]}
-const newTask=lvl=>({id:nextId++,name:'',start:proj.start,dur:1,preds:[],lvl,wip:false,h24:false})
+const CRIT=[['#3a6bb5','#6b9be0'],['#c22','#e77'],['#7a3fc4','#b48ce6'],['#d07000','#f0b060'],['#1b8a40','#7fcf98'],['#0a8f9c','#7fd3db'],['#c0307e','#e992c2'],['#8b5a2b','#c9a27e']]
+const newTask=lvl=>({id:nextId++,name:'',start:proj.start,dur:1,preds:[],lvl,wip:false,h24:false,goal:false})
 const subEnd=i=>{let j=i;while(j+1<T.length&&T[j+1].lvl>T[i].lvl)j++;return j}
 const fixLevels=()=>T.forEach((t,i)=>t.lvl=Math.max(0,Math.min(t.lvl,i?T[i-1].lvl+1:0)))
 const selIdx=()=>[...sel].map(id=>S.idx.get(id)).filter(i=>i!==undefined).sort((a,b)=>a-b)
@@ -180,20 +181,26 @@ function schedule(){
     state[i]=2
   }
   for(let i=0;i<n;i++)calc(i)
-  // Critical path: walk back from the leaves that finish last through the preds that set each start.
-  const crit=new Uint8Array(n), critLinks=new Set()
+  // Critical paths: walk back through the preds that set each start, first from every goal task
+  // (colour 2, 3, ... in task order), then from the leaves that finish last (colour 1, red).
+  // crit[i] / critLinks.get('j>a') hold the colour; where paths merge the first one keeps it.
+  const crit=new Uint8Array(n), critLinks=new Map()
   let end=-Infinity
   for(let i=0;i<n;i++)if(!grp[i])end=Math.max(end,f[i])
-  function mark(i){
+  function mark(i,c){
     if(crit[i])return
-    crit[i]=1
+    crit[i]=c
     for(let a=i;a>=0;a=par[a])for(const id of T[a].preds){
       const j=idx.get(id)
-      if(j!==undefined&&(T[i].h24?f[j]:nextWork(f[j]))===s[i]){critLinks.add(j+'>'+a);markFin(j)}
+      if(j!==undefined&&(T[i].h24?f[j]:nextWork(f[j]))===s[i]){const k=j+'>'+a;if(!critLinks.has(k))critLinks.set(k,c);markFin(j,c)}
     }
   }
-  function markFin(j){if(grp[j]){for(const k of kids[j])if(f[k]===f[j])markFin(k)}else mark(j)}
-  if(!cyc)for(let i=0;i<n;i++)if(!grp[i]&&f[i]===end)mark(i)
+  function markFin(j,c){if(grp[j]){for(const k of kids[j])if(f[k]===f[j])markFin(k,c)}else mark(j,c)}
+  if(!cyc){
+    let g=0
+    for(let i=0;i<n;i++)if(T[i].goal)markFin(i,2+g++%(CRIT.length-2))
+    for(let i=0;i<n;i++)if(!grp[i]&&f[i]===end)mark(i,1)
+  }
   const work=i=>{let k=0;for(let d=s[i];d<f[i];d++)if(!off.has(d))k++;return k}
   return {s,f,cs,push,grp,par,idx,cyc,off,crit,critLinks,work}
 }
@@ -201,7 +208,7 @@ function schedule(){
 // ---- table ----
 function mkRow(){
   const r=document.createElement('div');r.className='row'
-  r.innerHTML='<div class="dh w6" title="Drag to move">↕</div><div class="id w0"></div><div class="nc w1"><span class="tg"></span><input class="n" data-c="name"></div><input class="w2" data-c="start"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip"><input type="checkbox" class="w5" data-c="h24">'
+  r.innerHTML='<div class="dh w6" title="Drag to move">↕</div><div class="id w0"></div><div class="nc w1"><span class="tg"></span><input class="n" data-c="name"></div><input class="w2" data-c="start"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip"><input type="checkbox" class="w5" data-c="h24"><input type="checkbox" class="w5" data-c="goal">'
   return r
 }
 const rowOf=el=>el.closest('.row'), cell=(r,c)=>r.querySelector(`[data-c="${c}"]`)
@@ -235,7 +242,7 @@ function renderTable(){
   while(R.length>m+1)tbody.lastChild.remove()
   for(let r=0;r<=m;r++){
     const i=r<m?V[r]:n, row=R[r], t=T[i], g=t&&S.grp[i]
-    const [,id,nc,st,pr,du,wip,h24]=row.children, tg=nc.firstChild, nm=nc.lastChild
+    const [,id,nc,st,pr,du,wip,h24,goal]=row.children, tg=nc.firstChild, nm=nc.lastChild
     row.dataset.i=i
     row.className='row'+(g?' grp':'')+((t?sel.has(t.id):!n)?' sel':'')
     id.textContent=t?i+1:''
@@ -247,6 +254,8 @@ function renderTable(){
     setv(du,t?(g?S.work(i):t.dur):'');du.readOnly=g;du.classList.toggle('calc',!!g)
     wip.checked=!!t?.wip;wip.disabled=!t
     h24.checked=!!t?.h24;h24.disabled=!t||g
+    goal.checked=!!t?.goal;goal.disabled=!t
+    goal.style.accentColor=t?.goal&&S.crit[i]?CRIT[S.crit[i]][0]:''
   }
   tbody.style.paddingBottom=ROW+(sc.offsetHeight-sc.clientHeight)+'px'
   $('fCount').textContent=V.length+' of '+n+' tasks'
@@ -269,7 +278,7 @@ function commit(i,c,v){
   let t=T[i]
   if(!t){if(!v.trim())return;t=newTask(T.length?T[T.length-1].lvl:0);T.push(t);setDirty(true)}
   const before=JSON.stringify(t);let ok=true
-  if(c==='wip'||c==='h24')t[c]=v
+  if(c==='wip'||c==='h24'||c==='goal')t[c]=v
   else if(c==='name')t.name=v
   else if(c==='start'){const d=toDay(v);if(!v.trim())t.start='';else if(d===null)ok=false;else t.start=iso(d)}
   else if(c==='dur'){const d=Math.round(+v);if(v.trim()===''||!(d>=0))ok=false;else t.dur=d}
@@ -479,7 +488,7 @@ function idb(fn){
   })
 }
 const saveHandle=()=>idb(s=>fh?s.put(fh,'fh'):s.delete('fh')).catch(()=>{})
-function serialize(){return JSON.stringify({version:1,project:proj,tasks:T.map(({id,name,start,dur,preds,lvl,wip,h24})=>({id,name,start,dur,preds,lvl,wip,h24}))},null,1)}
+function serialize(){return JSON.stringify({version:1,project:proj,tasks:T.map(({id,name,start,dur,preds,lvl,wip,h24,goal})=>({id,name,start,dur,preds,lvl,wip,h24,goal}))},null,1)}
 function load(txt){
   const doc=JSON.parse(txt), tasks=doc.tasks
   if(!Array.isArray(tasks))throw Error('Not a gantt file')
@@ -488,7 +497,7 @@ function load(txt){
     .filter(h=>h[1]!==null&&h[2]!==null).map(([name,a,b])=>({name,from:iso(Math.min(a,b)),to:iso(Math.max(a,b))}))
   proj={start:ps!==null?iso(ps):today(),hol}
   T=tasks.map(t=>({id:+t.id,name:String(t.name??''),start:toDay(String(t.start??''))!==null?iso(toDay(t.start)):'',
-    dur:Math.max(0,Math.round(+t.dur)||0),preds:Array.isArray(t.preds)?t.preds.map(Number):[],lvl:Math.max(0,t.lvl|0),wip:!!t.wip,h24:!!t.h24}))
+    dur:Math.max(0,Math.round(+t.dur)||0),preds:Array.isArray(t.preds)?t.preds.map(Number):[],lvl:Math.max(0,t.lvl|0),wip:!!t.wip,h24:!!t.h24,goal:!!t.goal}))
   nextId=T.reduce((m,t)=>Math.max(m,t.id),0)+1
   fixLevels();sel.clear();origin=null;col=new Set();filt={crit:false,range:false,from:'',to:''};showFbar()
   refresh();resetHist();sc.scrollTop=0;sc.scrollLeft=0
@@ -617,17 +626,17 @@ function draw(){
       ctx.fillStyle='#333';ctx.fillRect(x,y+6,x2-x,5)
       tri([x,y+11,x+5,y+11,x,y+15]);tri([x2,y+11,x2-5,y+11,x2,y+15])
     }else if(T[i].dur===0){
-      ctx.fillStyle=S.crit[i]?'#c22':'#222';tri([x,y+4,x+6,y+10,x,y+16,x-6,y+10])
+      ctx.fillStyle=S.crit[i]?CRIT[S.crit[i]][0]:'#222';tri([x,y+4,x+6,y+10,x,y+16,x-6,y+10])
     }else{
-      const c=S.crit[i]
-      ctx.fillStyle=c?'#e77':'#6b9be0';ctx.fillRect(x,y+5,x2-x,10)
-      ctx.strokeStyle=c?'#b22':'#3a6bb5';ctx.strokeRect(x+.5,y+5.5,x2-x-1,9)
+      const c=CRIT[S.crit[i]]
+      ctx.fillStyle=c[1];ctx.fillRect(x,y+5,x2-x,10)
+      ctx.strokeStyle=c[0];ctx.strokeRect(x+.5,y+5.5,x2-x-1,9)
     }
   }
   // dependencies (routed in content coordinates by layout()); critical links drawn last, on top
   ctx.save();ctx.translate(-sl,-st)
-  for(const c of [false,true]){
-    ctx.strokeStyle=ctx.fillStyle=c?'#d22':'#777';ctx.beginPath()
+  for(let c=0;c<CRIT.length;c++){
+    ctx.strokeStyle=ctx.fillStyle=c?CRIT[c][0]:'#777';ctx.beginPath()
     const vis=[]
     for(const l of S.links){
       if(l.crit!==c||l.hi<st+HDR-6||l.lo>st+H+6)continue
@@ -667,7 +676,7 @@ function layout(){
   const add=(m,k,l)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(l)}
   T.forEach((t,i)=>t.preds.forEach(id=>{
     const j=S.idx.get(id);if(j===undefined||RW[i]<0||RW[j]<0)return
-    const l={j,i,crit:S.critLinks.has(j+'>'+i)};links.push(l);add(outs,j,l);add(ins,i,l)
+    const l={j,i,crit:S.critLinks.get(j+'>'+i)||0};links.push(l);add(outs,j,l);add(ins,i,l)
   }))
   const spread=(m,by,key)=>m.forEach((ls,k)=>{
     ls.sort((a,b)=>a[by]-b[by])
