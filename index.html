@@ -612,12 +612,6 @@ function draw(){
       ctx.strokeStyle=c?'#b22':'#3a6bb5';ctx.strokeRect(x+.5,y+5.5,x2-x-1,9)
     }
   }
-  // task names to the right of each bar (under the dependency arrows)
-  ctx.font='11px system-ui,sans-serif';ctx.textBaseline='middle';ctx.fillStyle='#333'
-  for(let r=r0;r<r1;r++){
-    const i=V[r], ms=!S.grp[i]&&T[i].dur===0
-    ctx.fillText(T[i].name,Math.round(X(S.f[i]))+(ms?10:4),Y(i)+10)
-  }
   // dependencies (routed in content coordinates by layout()); critical links drawn last, on top
   ctx.save();ctx.translate(-sl,-st)
   for(const c of [false,true]){
@@ -633,6 +627,14 @@ function draw(){
     for(const l of vis){const x=l.pts[l.pts.length-2]+1,y=l.y2+.5;tri([x-5,y-3.5,x-5,y+3.5,x,y])}
   }
   ctx.restore()
+  // task names right of each bar, over the arrows on a near-opaque backing so they stay readable
+  ctx.font='11px system-ui,sans-serif';ctx.textBaseline='middle'
+  for(let r=r0;r<r1;r++){
+    const i=V[r], nm=T[i].name;if(!nm)continue
+    const x=Math.round(X(S.f[i]))+(!S.grp[i]&&T[i].dur===0?10:4), y=Y(i)
+    ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(x-1,y+3,ctx.measureText(nm).width+3,14)
+    ctx.fillStyle='#222';ctx.fillText(nm,x+.5,y+10)
+  }
   header(W,X)
 }
 // Route each dependency so arrows don't share segments: exits/entries are spread over the
