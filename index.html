@@ -237,7 +237,7 @@ function renderTable(){
     tg.textContent=g?(col.has(t.id)?'▸':'▾'):'';tg.style.left=ind+'px'
     setv(nm,t?t.name:'');nm.style.paddingLeft=ind+12+'px'
     setv(st,t?iso(S.s[i]):'');st.readOnly=g;st.classList.toggle('calc',!!t&&(g||S.push[i]||!t.start))
-    setv(pr,t?t.preds.map(id=>S.idx.get(id)+1).filter(x=>x).join(','):'')
+    setv(pr,t?t.preds.map(id=>S.idx.get(id)+1).filter(x=>x).sort((a,b)=>a-b).join(','):'')
     setv(du,t?(g?S.work(i):t.dur):'');du.readOnly=g;du.classList.toggle('calc',!!g)
     wip.checked=!!t?.wip;wip.disabled=!t
     h24.checked=!!t?.h24;h24.disabled=!t||g
