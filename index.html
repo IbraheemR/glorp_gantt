@@ -22,7 +22,10 @@ body{display:flex;flex-direction:column}
 #tbody{flex:1;overflow:hidden}
 .row{height:20px;border-bottom:1px solid #e4e4e4}
 .row>*{flex:none;height:19px;line-height:19px;padding:0 3px;border:0;border-right:1px solid #e4e4e4;font:inherit;color:inherit;background:transparent;outline:0}
-.row>input:focus{background:#fff;box-shadow:inset 0 0 0 1px #48c}
+.row input:focus{background:#fff;box-shadow:inset 0 0 0 1px #48c}
+.row>.nc{position:relative;padding:0}
+.nc input{width:100%;height:19px;padding:0 3px;border:0;font:inherit;color:inherit;background:transparent;outline:0}
+.nc .tg{position:absolute;top:0;width:12px;text-align:center;color:#666;cursor:pointer;user-select:none}
 .row .id{color:#888;text-align:right;cursor:default;user-select:none;background:#f7f7f7}
 .row.sel{background:#e3ecfa}
 .row.sel .id{background:#c9d9f2}
@@ -30,6 +33,15 @@ body{display:flex;flex-direction:column}
 .row .calc{color:#888}
 .row .err{background:#fcc}
 .w0{width:34px}.w1{width:220px}.w2{width:84px}.w3{width:70px}.w4{width:40px}.w5{width:34px}
+#thead button{font:inherit;line-height:12px;padding:0 3px;margin-left:3px}
+#thead .w1 span{margin-left:auto}
+#fbar{display:none;align-items:center;gap:6px;padding:3px;border-top:1px solid #bbb;background:#fff6d5}
+#fbar.on{display:flex}
+#fbar label{display:flex;align-items:center;gap:3px}
+#fbar input:not([type]){font:inherit;padding:0 3px;height:19px;border:1px solid #bbb}
+#fbar button{font:inherit;padding:0 8px}
+#fbar .err{background:#fcc}
+#fCount{color:#666}
 .row>input[type=checkbox]{margin:0;accent-color:#48c}
 #right{flex:1;position:relative;min-width:0}
 #cv{position:absolute;left:0;top:0}
@@ -63,16 +75,24 @@ body{display:flex;flex-direction:column}
   <div data-a="outdent">Outdent<i>Alt+Shift+←</i></div>
  </div></div>
  <div class="menu"><span>View</span><div class="dd">
-  <div data-a="zoomIn">Zoom In</div>
-  <div data-a="zoomOut">Zoom Out</div>
+  <div data-a="fCrit">Filter: Critical Path</div>
+  <div data-a="fRange">Filter: Date Range…</div>
+  <div data-a="fClear">Clear Filter</div><hr>
+  <div data-a="xAll">Expand All</div>
+  <div data-a="cAll">Collapse All</div>
  </div></div>
 </div>
 <div id="main">
  <div id="left">
-  <div id="thead"><div class="w0">ID</div><div class="w1">Name</div><div class="w2">Start</div><div class="w3">Pred</div><div class="w4">Dur</div><div class="w5">WIP</div></div>
+  <div id="thead"><div class="w0">ID</div><div class="w1">Name<span><button id="xAll" title="Expand all">+</button><button id="cAll" title="Collapse all">−</button></span></div><div class="w2">Start</div><div class="w3">Pred</div><div class="w4">Dur</div><div class="w5">WIP</div><div class="w5">24h</div></div>
   <div id="tbody"></div>
  </div>
  <div id="right"><canvas id="cv"></canvas><div id="sc"><div id="sp"></div></div></div>
+</div>
+<div id="fbar"><b>Filter</b>
+ <label><input type="checkbox" id="fCrit">Critical path only</label>
+ <label><input type="checkbox" id="fRange">Overlaps</label><input id="fFrom" class="w2" placeholder="From">to<input id="fTo" class="w2" placeholder="To">
+ <span id="fCount"></span><button id="fClear">Clear</button>
 </div>
 <dialog id="dlg"><form method="dialog">
  <div class="hd">Project Settings</div>
@@ -89,6 +109,8 @@ const $=id=>document.getElementById(id)
 const tbody=$('tbody'), sc=$('sc'), sp=$('sp'), cv=$('cv'), ctx=cv.getContext('2d')
 let T=[], nextId=1, sel=new Set(), anchor=null, S, dw=16, origin=null, endDay=0
 let fh=null, fname='untitled.gantt.json', dirty=false, proj
+// view state (not saved in the file): collapsed groups, filter, visible rows V and task->row map RW
+let col=new Set(), filt={crit:false,range:false,from:'',to:''}, V=[], RW=[]
 
 // ---- dates (integer days since epoch, UTC) ----
 const toDay=s=>{
@@ -101,7 +123,7 @@ const today=()=>{const d=new Date();return iso(Date.UTC(d.getFullYear(),d.getMon
 
 // ---- model ----
 proj={start:today(),hol:[]}
-const newTask=lvl=>({id:nextId++,name:'',start:proj.start,dur:1,preds:[],lvl,wip:false})
+const newTask=lvl=>({id:nextId++,name:'',start:proj.start,dur:1,preds:[],lvl,wip:false,h24:false})
 const subEnd=i=>{let j=i;while(j+1<T.length&&T[j+1].lvl>T[i].lvl)j++;return j}
 const fixLevels=()=>T.forEach((t,i)=>t.lvl=Math.max(0,Math.min(t.lvl,i?T[i-1].lvl+1:0)))
 const selIdx=()=>[...sel].map(id=>S.idx.get(id)).filter(i=>i!==undefined).sort((a,b)=>a-b)
@@ -144,8 +166,9 @@ function schedule(){
       if(a===Infinity)a=b=toDay(T[i].start)
       s[i]=a;f[i]=b;cons(i)
     }else{
-      const c=cons(i), own=nextWork(Math.max(ps,toDay(T[i].start)))
-      s[i]=nextWork(Math.max(own,c));push[i]=s[i]>own;f[i]=addWork(s[i],T[i].dur)
+      // 24h tasks run straight through non-working periods
+      const h=T[i].h24, nw=h?d=>d:nextWork, c=cons(i), own=nw(Math.max(ps,toDay(T[i].start)))
+      s[i]=nw(Math.max(own,c));push[i]=s[i]>own;f[i]=h?s[i]+T[i].dur:addWork(s[i],T[i].dur)
     }
     state[i]=2
   }
@@ -159,46 +182,75 @@ function schedule(){
     crit[i]=1
     for(let a=i;a>=0;a=par[a])for(const id of T[a].preds){
       const j=idx.get(id)
-      if(j!==undefined&&nextWork(f[j])===s[i]){critLinks.add(j+'>'+a);markFin(j)}
+      if(j!==undefined&&(T[i].h24?f[j]:nextWork(f[j]))===s[i]){critLinks.add(j+'>'+a);markFin(j)}
     }
   }
   function markFin(j){if(grp[j]){for(const k of kids[j])if(f[k]===f[j])markFin(k)}else mark(j)}
   if(!cyc)for(let i=0;i<n;i++)if(!grp[i]&&f[i]===end)mark(i)
   const work=i=>{let k=0;for(let d=s[i];d<f[i];d++)if(!off.has(d))k++;return k}
-  return {s,f,cs,push,grp,idx,cyc,off,crit,critLinks,work}
+  return {s,f,cs,push,grp,par,idx,cyc,off,crit,critLinks,work}
 }
 
 // ---- table ----
 function mkRow(){
   const r=document.createElement('div');r.className='row'
-  r.innerHTML='<div class="id w0"></div><input class="n w1" data-c="name"><input class="w2" data-c="start"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip">'
+  r.innerHTML='<div class="id w0"></div><div class="nc w1"><span class="tg"></span><input class="n" data-c="name"></div><input class="w2" data-c="start"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip"><input type="checkbox" class="w5" data-c="h24">'
   return r
+}
+const rowOf=el=>el.closest('.row'), cell=(r,c)=>r.querySelector(`[data-c="${c}"]`)
+const rowEl=i=>tbody.children[i===T.length?V.length:RW[i]]
+// Visible rows: a filter keeps matching leaves plus their groups; collapsed groups hide descendants.
+function computeView(){
+  const n=T.length, show=new Uint8Array(n), a=toDay(filt.from), b=toDay(filt.to)
+  if(!filt.crit&&!filt.range)show.fill(1)
+  else for(let i=0;i<n;i++){
+    if(S.grp[i]||filt.crit&&!S.crit[i])continue
+    if(filt.range&&(a!==null&&Math.max(S.f[i]-1,S.s[i])<a||b!==null&&S.s[i]>b))continue
+    for(let k=i;k>=0&&!show[k];k=S.par[k])show[k]=1
+  }
+  V=[];RW=new Array(n).fill(-1)
+  for(let i=0;i<n;i++){
+    if(!show[i])continue
+    let p=S.par[i];while(p>=0&&!col.has(T[p].id))p=S.par[p]
+    if(p<0){RW[i]=V.length;V.push(i)}
+  }
+  // keep a visible row highlighted: the nearest visible ancestor, else the first row
+  if(V.length&&![...sel].some(id=>RW[S.idx.get(id)]>=0)){
+    let i=S.idx.get(anchor)??-1;while(i>=0&&RW[i]<0)i=S.par[i]
+    if(i<0)i=V[0]
+    sel=new Set([T[i].id]);anchor=T[i].id
+  }
 }
 const setv=(el,v)=>{v=String(v);if(el.value!==v&&document.activeElement!==el)el.value=v}
 function renderTable(){
-  const n=T.length, R=tbody.children
-  while(R.length<n+1)tbody.appendChild(mkRow())
-  while(R.length>n+1)tbody.lastChild.remove()
-  for(let i=0;i<=n;i++){
-    const r=R[i], c=r.children, t=T[i], g=t&&S.grp[i]
-    r.dataset.i=i
-    r.className='row'+(g?' grp':'')+((t?sel.has(t.id):!n)?' sel':'')
-    c[0].textContent=t?i+1:''
-    setv(c[1],t?t.name:'');c[1].style.paddingLeft=3+(t?t.lvl*14:0)+'px'
-    setv(c[2],t?iso(S.s[i]):'');c[2].readOnly=g;c[2].classList.toggle('calc',!!t&&(g||S.push[i]))
-    setv(c[3],t?t.preds.map(id=>S.idx.get(id)+1).filter(x=>x).join(','):'')
-    setv(c[4],t?(g?S.work(i):t.dur):'');c[4].readOnly=g;c[4].classList.toggle('calc',!!g)
-    c[5].checked=!!t?.wip;c[5].disabled=!t
+  const n=T.length, R=tbody.children, m=V.length
+  while(R.length<m+1)tbody.appendChild(mkRow())
+  while(R.length>m+1)tbody.lastChild.remove()
+  for(let r=0;r<=m;r++){
+    const i=r<m?V[r]:n, row=R[r], t=T[i], g=t&&S.grp[i]
+    const [id,nc,st,pr,du,wip,h24]=row.children, tg=nc.firstChild, nm=nc.lastChild
+    row.dataset.i=i
+    row.className='row'+(g?' grp':'')+((t?sel.has(t.id):!n)?' sel':'')
+    id.textContent=t?i+1:''
+    const ind=3+(t?t.lvl*14:0)
+    tg.textContent=g?(col.has(t.id)?'▸':'▾'):'';tg.style.left=ind+'px'
+    setv(nm,t?t.name:'');nm.style.paddingLeft=ind+12+'px'
+    setv(st,t?iso(S.s[i]):'');st.readOnly=g;st.classList.toggle('calc',!!t&&(g||S.push[i]))
+    setv(pr,t?t.preds.map(id=>S.idx.get(id)+1).filter(x=>x).join(','):'')
+    setv(du,t?(g?S.work(i):t.dur):'');du.readOnly=g;du.classList.toggle('calc',!!g)
+    wip.checked=!!t?.wip;wip.disabled=!t
+    h24.checked=!!t?.h24;h24.disabled=!t||g
   }
   tbody.style.paddingBottom=ROW+(sc.offsetHeight-sc.clientHeight)+'px'
+  $('fCount').textContent=V.length+' of '+n+' tasks'
 }
 function markSel(){
-  [...tbody.children].forEach((r,i)=>r.classList.toggle('sel',!!T[i]&&sel.has(T[i].id)))
+  for(const r of tbody.children){const t=T[+r.dataset.i];r.classList.toggle('sel',!!t&&sel.has(t.id))}
   draw()
 }
-function focusCell(i,c){const r=tbody.children[i];if(r)r.children[c].focus()}
+function focusCell(i,c){const r=rowEl(i);if(r)cell(r,c).focus()}
 function flashErr(i,c){
-  const el=tbody.children[i]?.querySelector(`[data-c="${c}"]`);if(!el)return
+  const r=rowEl(i), el=r&&cell(r,c);if(!el)return
   el.classList.add('err');setTimeout(()=>el.classList.remove('err'),800)
 }
 function parsePreds(v,self){
@@ -210,7 +262,7 @@ function commit(i,c,v){
   let t=T[i]
   if(!t){if(!v.trim())return;t=newTask(T.length?T[T.length-1].lvl:0);T.push(t);setDirty(true)}
   const before=JSON.stringify(t);let ok=true
-  if(c==='wip')t.wip=v
+  if(c==='wip'||c==='h24')t[c]=v
   else if(c==='name')t.name=v
   else if(c==='start'){const d=toDay(v);if(d===null)ok=false;else t.start=iso(d)}
   else if(c==='dur'){const d=Math.round(+v);if(v.trim()===''||!(d>=0))ok=false;else t.dur=d}
@@ -223,7 +275,7 @@ function commit(i,c,v){
 function flush(){
   const a=document.activeElement
   if(!a||!a.dataset.c)return null
-  const r=a.parentNode, i=+r.dataset.i, c=[...r.children].indexOf(a)
+  const i=+rowOf(a).dataset.i, c=a.dataset.c
   a.blur()
   return {id:T[i]?.id,c}
 }
@@ -233,32 +285,34 @@ function restore(f){
   if(i!==undefined)focusCell(i,f.c)
 }
 
-tbody.addEventListener('change',e=>{const el=e.target;commit(+el.parentNode.dataset.i,el.dataset.c,el.type==='checkbox'?el.checked:el.value)})
+tbody.addEventListener('change',e=>{const el=e.target;commit(+rowOf(el).dataset.i,el.dataset.c,el.type==='checkbox'?el.checked:el.value)})
 tbody.addEventListener('focusin',e=>{
   const el=e.target;el._v=el.value
-  const t=T[+el.parentNode.dataset.i]
+  const t=T[+rowOf(el).dataset.i]
   if(t&&!sel.has(t.id)){sel=new Set([t.id]);anchor=t.id;markSel()}
 })
 tbody.addEventListener('mousedown',e=>{
-  if(!e.target.classList.contains('id'))return
+  const tg=e.target.classList.contains('tg')
+  if(!tg&&!e.target.classList.contains('id'))return
   e.preventDefault()
-  const i=+e.target.parentNode.dataset.i, t=T[i]
+  const i=+rowOf(e.target).dataset.i, t=T[i]
   if(!t)return
+  if(tg){if(!S.grp[i])return;col.has(t.id)?col.delete(t.id):col.add(t.id);refreshView();return}
   if(document.activeElement?.dataset.c)document.activeElement.blur()
   if(e.shiftKey&&anchor!==null&&S.idx.has(anchor)){
-    const a=S.idx.get(anchor), lo=Math.min(a,i), hi=Math.max(a,i)
-    sel=new Set(T.slice(lo,hi+1).map(t=>t.id))
+    const a=RW[S.idx.get(anchor)]??-1, b=RW[i], lo=Math.min(a,b), hi=Math.max(a,b)
+    sel=new Set(a<0?[t.id]:V.slice(lo,hi+1).map(k=>T[k].id))
   }else if(e.ctrlKey||e.metaKey){if(!sel.has(t.id))sel.add(t.id);else if(sel.size>1)sel.delete(t.id);anchor=t.id}
   else{sel=new Set([t.id]);anchor=t.id}
   markSel()
 })
 tbody.addEventListener('keydown',e=>{
   const el=e.target;if(!el.dataset.c)return
-  const i=+el.parentNode.dataset.i, c=[...el.parentNode.children].indexOf(el)
+  const r=[...tbody.children].indexOf(rowOf(el)), c=el.dataset.c
   if(e.key==='Escape'){el.value=el._v;el.blur();return}
   const d=e.key==='Enter'||e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0
   if(!d||e.altKey||e.shiftKey)return
-  e.preventDefault();el.blur();focusCell(i+d,c)
+  e.preventDefault();el.blur();const nr=tbody.children[r+d];if(nr)cell(nr,c).focus()
 })
 tbody.addEventListener('wheel',e=>{sc.scrollTop+=e.deltaY;e.preventDefault()},{passive:false})
 tbody.addEventListener('scroll',()=>{if(sc.scrollTop!==tbody.scrollTop)sc.scrollTop=tbody.scrollTop})
@@ -271,7 +325,7 @@ function insertTask(){
   const t=newTask(ref?ref.lvl:T.length?T[T.length-1].lvl:0)
   if(ref)t.start=iso(S.s[i])
   T.splice(i,0,t);sel=new Set([t.id]);anchor=t.id
-  setDirty(true);refresh();focusCell(i,1)
+  setDirty(true);refresh();focusCell(i,'name')
 }
 function delTasks(){
   const f=flush(), ix=selIdx(), kill=new Set()
@@ -332,7 +386,7 @@ function idb(fn){
   })
 }
 const saveHandle=()=>idb(s=>fh?s.put(fh,'fh'):s.delete('fh')).catch(()=>{})
-function serialize(){return JSON.stringify({version:1,project:proj,tasks:T.map(({id,name,start,dur,preds,lvl,wip})=>({id,name,start,dur,preds,lvl,wip}))},null,1)}
+function serialize(){return JSON.stringify({version:1,project:proj,tasks:T.map(({id,name,start,dur,preds,lvl,wip,h24})=>({id,name,start,dur,preds,lvl,wip,h24}))},null,1)}
 function load(txt){
   const doc=JSON.parse(txt), tasks=doc.tasks
   if(!Array.isArray(tasks))throw Error('Not a gantt file')
@@ -341,15 +395,15 @@ function load(txt){
     .filter(h=>h[1]!==null&&h[2]!==null).map(([name,a,b])=>({name,from:iso(Math.min(a,b)),to:iso(Math.max(a,b))}))
   proj={start:ps!==null?iso(ps):today(),hol}
   T=tasks.map(t=>({id:+t.id,name:String(t.name??''),start:toDay(String(t.start??''))!==null?iso(toDay(t.start)):today(),
-    dur:Math.max(0,Math.round(+t.dur)||0),preds:Array.isArray(t.preds)?t.preds.map(Number):[],lvl:Math.max(0,t.lvl|0),wip:!!t.wip}))
+    dur:Math.max(0,Math.round(+t.dur)||0),preds:Array.isArray(t.preds)?t.preds.map(Number):[],lvl:Math.max(0,t.lvl|0),wip:!!t.wip,h24:!!t.h24}))
   nextId=T.reduce((m,t)=>Math.max(m,t.id),0)+1
-  fixLevels();sel.clear();origin=null
+  fixLevels();sel.clear();origin=null;col=new Set();filt={crit:false,range:false,from:'',to:''};showFbar()
   refresh();resetHist();sc.scrollTop=0;sc.scrollLeft=0
 }
 const okDiscard=()=>!dirty||confirm('Discard unsaved changes?')
 function newFile(){
   if(!okDiscard())return
-  T=[];nextId=1;proj={start:today(),hol:[]};sel.clear();fh=null;fname='untitled.gantt.json';origin=null
+  T=[];nextId=1;proj={start:today(),hol:[]};sel.clear();col=new Set();fh=null;fname='untitled.gantt.json';origin=null
   setDirty(false);refresh();resetHist();saveHandle()
 }
 async function openFile(){
@@ -425,13 +479,8 @@ function updateExtent(){
     if(ps!==origin){const dx=(origin-ps)*dw;origin=ps;sp.style.width=Math.max((endDay-origin)*dw,sc.clientWidth)+'px';sc.scrollLeft+=dx}
   }
   sp.style.width=Math.max((endDay-origin)*dw,sc.clientWidth)+'px'
-  sp.style.height=HDR+(T.length+2)*ROW+'px'
+  sp.style.height=HDR+(V.length+2)*ROW+'px'
   layout()
-}
-function zoom(f){
-  const mid=origin+(sc.scrollLeft+sc.clientWidth/2)/dw
-  dw=Math.min(64,Math.max(0.5,dw*f))
-  updateExtent();sc.scrollLeft=(mid-origin)*dw-sc.clientWidth/2;draw()
 }
 function sizeCanvas(){
   const w=sc.clientWidth,h=sc.clientHeight,r=devicePixelRatio||1
@@ -443,11 +492,10 @@ function tri(pts){ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let k=2;k<pts.le
 function draw(){
   if(!S)return
   const W=sc.clientWidth,H=sc.clientHeight,sl=sc.scrollLeft,st=sc.scrollTop,n=T.length
-  const X=d=>(d-origin)*dw-sl, Y=i=>HDR+i*ROW-st
-  const ms=k=>!S.grp[k]&&T[k].dur===0
+  const X=d=>(d-origin)*dw-sl, Y=i=>HDR+RW[i]*ROW-st
   ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
   ctx.fillStyle='#e3ecfa'
-  for(const i of selIdx())ctx.fillRect(0,Y(i),W,ROW)
+  for(const i of selIdx())if(RW[i]>=0)ctx.fillRect(0,Y(i),W,ROW)
   // non-working periods
   ctx.fillStyle='rgba(0,0,0,.08)'
   for(let d=origin+Math.floor(sl/dw),e=origin+Math.ceil((sl+W)/dw);d<=e;d++){
@@ -455,9 +503,9 @@ function draw(){
     const a=d;while(S.off.has(d+1)&&d<e)d++
     ctx.fillRect(X(a),HDR,(d+1-a)*dw,H)
   }
-  const i0=Math.max(0,Math.floor(st/ROW)), i1=Math.min(n,Math.ceil((st+H)/ROW))
+  const r0=Math.max(0,Math.floor(st/ROW)), r1=Math.min(V.length,Math.ceil((st+H)/ROW))
   ctx.strokeStyle='#eee';ctx.lineWidth=1;ctx.beginPath()
-  for(let i=i0;i<=i1;i++){const y=P(Y(i)+ROW-1);ctx.moveTo(0,y);ctx.lineTo(W,y)}
+  for(let r=r0;r<=r1;r++){const y=P(HDR+r*ROW-st+ROW-1);ctx.moveTo(0,y);ctx.lineTo(W,y)}
   ctx.stroke()
   // week separators (Sun|Mon)
   if(dw*7>=14){
@@ -469,8 +517,8 @@ function draw(){
   const tx=P(X(toDay(today())+.5))
   ctx.strokeStyle='#e33';ctx.beginPath();ctx.moveTo(tx,HDR);ctx.lineTo(tx,H);ctx.stroke()
   // bars
-  for(let i=i0;i<i1;i++){
-    const y=Y(i), x=Math.round(X(S.s[i])), x2=Math.round(X(S.f[i]))
+  for(let r=r0;r<r1;r++){
+    const i=V[r], y=Y(i), x=Math.round(X(S.s[i])), x2=Math.round(X(S.f[i]))
     if(S.grp[i]){
       ctx.fillStyle='#333';ctx.fillRect(x,y+6,x2-x,5)
       tri([x,y+11,x+5,y+11,x,y+15]);tri([x2,y+11,x2-5,y+11,x2,y+15])
@@ -502,12 +550,12 @@ function draw(){
 // Route each dependency so arrows don't share segments: exits/entries are spread over the
 // bar height, and every vertical run gets its own free channel.
 function layout(){
-  const X=d=>Math.round((d-origin)*dw), Y=i=>HDR+i*ROW
+  const X=d=>Math.round((d-origin)*dw), Y=i=>HDR+RW[i]*ROW
   const ms=k=>!S.grp[k]&&T[k].dur===0, kind=k=>S.grp[k]?[8,2]:ms(k)?[10,3]:[10,4] // [centre, half-spread]
   const links=[], outs=new Map(), ins=new Map()
   const add=(m,k,l)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(l)}
   T.forEach((t,i)=>t.preds.forEach(id=>{
-    const j=S.idx.get(id);if(j===undefined)return
+    const j=S.idx.get(id);if(j===undefined||RW[i]<0||RW[j]<0)return
     const l={j,i,crit:S.critLinks.has(j+'>'+i)};links.push(l);add(outs,j,l);add(ins,i,l)
   }))
   const spread=(m,by,key)=>m.forEach((ls,k)=>{
@@ -575,7 +623,28 @@ function refresh(){
   // keep at least one row highlighted (the empty entry row when there are no tasks)
   for(const id of sel)if(!S.idx.has(id))sel.delete(id)
   if(!sel.size&&T.length){sel.add(T[0].id);anchor=T[0].id}
-  renderTable();updateExtent();draw();record();persist()}
+  computeView();renderTable();updateExtent();draw();record();persist()}
+// Re-render after a view-only change (collapse/filter): no undo step, not saved in the file.
+function refreshView(){
+  computeView();renderTable();updateExtent();draw()
+  try{localStorage.setItem('ganttView',JSON.stringify({col:[...col],filt}))}catch{}
+}
+function setCollapsed(all){col=new Set(all?T.filter((t,i)=>S.grp[i]).map(t=>t.id):[]);refreshView()}
+// ---- filter bar ----
+function showFbar(){
+  $('fbar').classList.toggle('on',filt.crit||filt.range)
+  $('fCrit').checked=filt.crit;$('fRange').checked=filt.range;$('fFrom').value=filt.from;$('fTo').value=filt.to
+  for(const k of ['fFrom','fTo'])$(k).classList.toggle('err',filt.range&&!!$(k).value.trim()&&toDay($(k).value)===null)
+}
+function setFilter(f){filt={...filt,...f};showFbar();refreshView()}
+for(const k of ['fCrit','fRange','fFrom','fTo'])$(k).onchange=()=>setFilter({crit:$('fCrit').checked,range:$('fRange').checked,from:$('fFrom').value.trim(),to:$('fTo').value.trim()})
+$('fClear').onclick=()=>setFilter({crit:false,range:false})
+function rangeFilter(){
+  const d=toDay(today())
+  setFilter({range:true,from:filt.from||iso(d),to:filt.to||iso(d+28)})
+  $('fFrom').select()
+}
+$('xAll').onclick=()=>setCollapsed(false);$('cAll').onclick=()=>setCollapsed(true)
 
 // ---- menus & keys ----
 const closeMenus=()=>document.querySelectorAll('.menu.open').forEach(m=>m.classList.remove('open'))
@@ -584,7 +653,8 @@ document.querySelectorAll('.menu>span').forEach(s=>{
   s.onmouseenter=()=>{if(document.querySelector('.menu.open')){closeMenus();s.parentNode.classList.add('open')}}
 })
 const ACT={settings,undo,new:newFile,open:openFile,save:()=>save(false),saveAs:()=>save(true),insert:insertTask,del:delTasks,
-  indent:()=>indent(1),outdent:()=>indent(-1),zoomIn:()=>zoom(1.5),zoomOut:()=>zoom(1/1.5)}
+  indent:()=>indent(1),outdent:()=>indent(-1),fCrit:()=>setFilter({crit:!filt.crit}),fRange:rangeFilter,
+  fClear:()=>setFilter({crit:false,range:false}),xAll:()=>setCollapsed(false),cAll:()=>setCollapsed(true)}
 document.querySelectorAll('.dd div').forEach(d=>{
   d.onmousedown=e=>e.preventDefault()
   d.onclick=()=>{closeMenus();ACT[d.dataset.a]()}
@@ -616,6 +686,8 @@ try{
   else if(s.dirty)savedSnap=null
   persistHist()
   idb(s=>s.get('fh')).then(h=>{if(h)fh=h}).catch(()=>{})
+  const v=JSON.parse(localStorage.getItem('ganttView')||'null')
+  if(v){col=new Set(v.col);filt={...filt,...v.filt};showFbar();refreshView()}
 }catch{setDirty(false);refresh();resetHist()}
 </script>
 </body></html>
