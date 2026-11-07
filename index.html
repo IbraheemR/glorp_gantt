@@ -612,6 +612,12 @@ function draw(){
       ctx.strokeStyle=c?'#b22':'#3a6bb5';ctx.strokeRect(x+.5,y+5.5,x2-x-1,9)
     }
   }
+  // task names to the right of each bar (under the dependency arrows)
+  ctx.font='11px system-ui,sans-serif';ctx.textBaseline='middle';ctx.fillStyle='#333'
+  for(let r=r0;r<r1;r++){
+    const i=V[r], ms=!S.grp[i]&&T[i].dur===0
+    ctx.fillText(T[i].name,Math.round(X(S.f[i]))+(ms?10:4),Y(i)+10)
+  }
   // dependencies (routed in content coordinates by layout()); critical links drawn last, on top
   ctx.save();ctx.translate(-sl,-st)
   for(const c of [false,true]){
