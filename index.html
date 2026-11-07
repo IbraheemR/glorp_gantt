@@ -650,7 +650,7 @@ function draw(){
     ctx.font=(g?'bold ':'')+'11px system-ui,sans-serif'
     const tw=ctx.measureText(nm).width, y=Y(i)
     let x=Math.round(X(S.f[i]))+(!g&&T[i].dur===0?10:4)
-    if(g)x=Math.max(3,Math.min(Math.round(X(S.s[i]))+2,W-tw-4))
+    if(g)x=Math.max(8,Math.min(Math.round(X(S.s[i]))+8,W-tw-4))
     ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(x-1,y+3,tw+3,14)
     ctx.fillStyle='#222';ctx.fillText(nm,x+.5,y+10)
   }
