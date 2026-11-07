@@ -164,11 +164,11 @@ function schedule(){
     if(grp[i]){
       let a=Infinity,b=-Infinity
       for(const k of kids[i]){calc(k);if(state[k]===2){a=Math.min(a,s[k]);b=Math.max(b,f[k])}}
-      if(a===Infinity)a=b=toDay(T[i].start)
+      if(a===Infinity)a=b=toDay(T[i].start)??ps
       s[i]=a;f[i]=b;cons(i)
     }else{
-      // 24h tasks run straight through non-working periods
-      const h=T[i].h24, nw=h?d=>d:nextWork, c=cons(i), own=nw(Math.max(ps,toDay(T[i].start)))
+      // 24h tasks run straight through non-working periods; a blank start is driven by links only
+      const h=T[i].h24, nw=h?d=>d:nextWork, c=cons(i), own=nw(T[i].start?Math.max(ps,toDay(T[i].start)):ps)
       s[i]=nw(Math.max(own,c));push[i]=s[i]>own;f[i]=h?s[i]+T[i].dur:addWork(s[i],T[i].dur)
     }
     state[i]=2
@@ -236,7 +236,7 @@ function renderTable(){
     const ind=3+(t?t.lvl*14:0)
     tg.textContent=g?(col.has(t.id)?'▸':'▾'):'';tg.style.left=ind+'px'
     setv(nm,t?t.name:'');nm.style.paddingLeft=ind+12+'px'
-    setv(st,t?iso(S.s[i]):'');st.readOnly=g;st.classList.toggle('calc',!!t&&(g||S.push[i]))
+    setv(st,t?iso(S.s[i]):'');st.readOnly=g;st.classList.toggle('calc',!!t&&(g||S.push[i]||!t.start))
     setv(pr,t?t.preds.map(id=>S.idx.get(id)+1).filter(x=>x).join(','):'')
     setv(du,t?(g?S.work(i):t.dur):'');du.readOnly=g;du.classList.toggle('calc',!!g)
     wip.checked=!!t?.wip;wip.disabled=!t
@@ -265,7 +265,7 @@ function commit(i,c,v){
   const before=JSON.stringify(t);let ok=true
   if(c==='wip'||c==='h24')t[c]=v
   else if(c==='name')t.name=v
-  else if(c==='start'){const d=toDay(v);if(d===null)ok=false;else t.start=iso(d)}
+  else if(c==='start'){const d=toDay(v);if(!v.trim())t.start='';else if(d===null)ok=false;else t.start=iso(d)}
   else if(c==='dur'){const d=Math.round(+v);if(v.trim()===''||!(d>=0))ok=false;else t.dur=d}
   else if(c==='pred'){const old=t.preds;t.preds=parsePreds(v,t.id);if(schedule().cyc){t.preds=old;ok=false}}
   if(JSON.stringify(t)!==before)setDirty(true)
@@ -409,7 +409,7 @@ function load(txt){
   const hol=(Array.isArray(doc.project?.hol)?doc.project.hol:[]).map(h=>[String(h.name??''),toDay(String(h.from??'')),toDay(String(h.to??''))])
     .filter(h=>h[1]!==null&&h[2]!==null).map(([name,a,b])=>({name,from:iso(Math.min(a,b)),to:iso(Math.max(a,b))}))
   proj={start:ps!==null?iso(ps):today(),hol}
-  T=tasks.map(t=>({id:+t.id,name:String(t.name??''),start:toDay(String(t.start??''))!==null?iso(toDay(t.start)):today(),
+  T=tasks.map(t=>({id:+t.id,name:String(t.name??''),start:toDay(String(t.start??''))!==null?iso(toDay(t.start)):'',
     dur:Math.max(0,Math.round(+t.dur)||0),preds:Array.isArray(t.preds)?t.preds.map(Number):[],lvl:Math.max(0,t.lvl|0),wip:!!t.wip,h24:!!t.h24}))
   nextId=T.reduce((m,t)=>Math.max(m,t.id),0)+1
   fixLevels();sel.clear();origin=null;col=new Set();filt={crit:false,range:false,from:'',to:''};showFbar()
