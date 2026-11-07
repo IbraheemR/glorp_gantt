@@ -72,7 +72,8 @@ body{display:flex;flex-direction:column}
   <div data-a="insert">Insert Task<i>Ins</i></div>
   <div data-a="del">Delete Task<i>Ctrl+Del</i></div><hr>
   <div data-a="indent">Indent<i>Alt+Shift+→</i></div>
-  <div data-a="outdent">Outdent<i>Alt+Shift+←</i></div>
+  <div data-a="outdent">Outdent<i>Alt+Shift+←</i></div><hr>
+  <div data-a="flow">Sort by Start (Flow)</div>
  </div></div>
  <div class="menu"><span>View</span><div class="dd">
   <div data-a="fCrit">Filter: Critical Path</div>
@@ -347,6 +348,20 @@ function indent(d){
     if(d>0?i>0&&T[i-1].lvl>=T[i].lvl:T[i].lvl>0){for(let j=i;j<=e;j++)T[j].lvl+=d;ch=true}
   }
   if(ch){setDirty(true);refresh()}
+  restore(f)
+}
+
+// Reorder so the chart flows top to bottom: siblings sorted by start (then finish, then current
+// order) at every level; a group moves as one block with its children.
+function flowSort(){
+  const f=flush(), kids=T.map(()=>[]), roots=[], out=[]
+  T.forEach((t,i)=>(S.par[i]<0?roots:kids[S.par[i]]).push(i))
+  const walk=list=>{
+    list.sort((a,b)=>S.s[a]-S.s[b]||S.f[a]-S.f[b]||a-b)
+    for(const i of list){out.push(T[i]);walk(kids[i])}
+  }
+  walk(roots)
+  if(out.some((t,i)=>t!==T[i])){T=out;setDirty(true);refresh()}
   restore(f)
 }
 
@@ -653,7 +668,7 @@ document.querySelectorAll('.menu>span').forEach(s=>{
   s.onmouseenter=()=>{if(document.querySelector('.menu.open')){closeMenus();s.parentNode.classList.add('open')}}
 })
 const ACT={settings,undo,new:newFile,open:openFile,save:()=>save(false),saveAs:()=>save(true),insert:insertTask,del:delTasks,
-  indent:()=>indent(1),outdent:()=>indent(-1),fCrit:()=>setFilter({crit:!filt.crit}),fRange:rangeFilter,
+  indent:()=>indent(1),outdent:()=>indent(-1),flow:flowSort,fCrit:()=>setFilter({crit:!filt.crit}),fRange:rangeFilter,
   fClear:()=>setFilter({crit:false,range:false}),xAll:()=>setCollapsed(false),cAll:()=>setCollapsed(true)}
 document.querySelectorAll('.dd div').forEach(d=>{
   d.onmousedown=e=>e.preventDefault()
