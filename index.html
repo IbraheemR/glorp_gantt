@@ -83,6 +83,9 @@ body.dragging,body.dragging *{cursor:grabbing!important}
  <div class="menu"><span>View</span><div class="dd">
   <div data-a="fCrit" data-k="f">Filter: Critical Path</div>
   <div data-a="fRange" data-k="d">Filter: Date Range…</div>
+  <div data-a="fWip" data-k="w">Filter: WIP</div>
+  <div data-a="fH24" data-k="h">Filter: 24h</div>
+  <div data-a="fGoal" data-k="g">Filter: Goal</div>
   <div data-a="fClear" data-k="l">Clear Filter</div><hr>
   <div data-a="xAll">Expand All</div>
   <div data-a="cAll" data-k="c">Collapse All</div>
@@ -97,6 +100,9 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 </div>
 <div id="fbar"><b>Filter</b>
  <label><input type="checkbox" id="fCrit">Critical path only</label>
+ <label><input type="checkbox" id="fWip">WIP</label>
+ <label><input type="checkbox" id="fH24">24h</label>
+ <label><input type="checkbox" id="fGoal">Goal</label>
  <label><input type="checkbox" id="fRange">Overlaps</label><input id="fFrom" class="w2" placeholder="From">to<input id="fTo" class="w2" placeholder="To">
  <span id="fCount"></span><button id="fClear">Clear</button>
 </div>
@@ -117,7 +123,7 @@ const tbody=$('tbody'), sc=$('sc'), sp=$('sp'), cv=$('cv'), ctx=cv.getContext('2
 let T=[], nextId=1, sel=new Set(), anchor=null, S, dw=16, origin=null, endDay=0
 let fh=null, fname='untitled.gantt.json', dirty=false, proj
 // view state (not saved in the file): collapsed groups, filter, visible rows V and task->row map RW
-let col=new Set(), filt={crit:false,range:false,from:'',to:''}, V=[], RW=[]
+let col=new Set(), filt={crit:false,range:false,wip:false,h24:false,goal:false,from:'',to:''}, V=[], RW=[]
 
 // ---- dates (integer days since epoch, UTC) ----
 const toDay=s=>{
@@ -211,11 +217,16 @@ function mkRow(){
 const rowOf=el=>el.closest('.row'), cell=(r,c)=>r.querySelector(`[data-c="${c}"]`)
 const rowEl=i=>tbody.children[i===T.length?V.length:RW[i]]
 // Visible rows: a filter keeps matching leaves plus their groups; collapsed groups hide descendants.
+// Active filters combine (all must match). WIP/24h/Goal match the ticked rows themselves; a ticked
+// group matches too (without pulling in its children) unless the critical/date filters are on.
+const fActive=()=>filt.crit||filt.range||filt.wip||filt.h24||filt.goal
 function computeView(){
   const n=T.length, show=new Uint8Array(n), a=toDay(filt.from), b=toDay(filt.to)
-  if(!filt.crit&&!filt.range)show.fill(1)
+  if(!fActive())show.fill(1)
   else for(let i=0;i<n;i++){
-    if(S.grp[i]||filt.crit&&!S.crit[i])continue
+    if(S.grp[i]&&(filt.crit||filt.range||!filt.wip&&!filt.h24&&!filt.goal))continue
+    if(filt.crit&&!S.crit[i])continue
+    if(filt.wip&&!T[i].wip||filt.goal&&!T[i].goal||filt.h24&&!T[i].h24)continue
     if(filt.range&&(a!==null&&Math.max(S.f[i]-1,S.s[i])<a||b!==null&&S.s[i]>b))continue
     for(let k=i;k>=0&&!show[k];k=S.par[k])show[k]=1
   }
@@ -496,7 +507,7 @@ function load(txt){
   T=tasks.map(t=>({id:+t.id,name:String(t.name??''),start:toDay(String(t.start??''))!==null?iso(toDay(t.start)):'',
     dur:Math.max(0,Math.round(+t.dur)||0),preds:Array.isArray(t.preds)?t.preds.map(Number):[],lvl:Math.max(0,t.lvl|0),wip:!!t.wip,h24:!!t.h24,goal:!!t.goal}))
   nextId=T.reduce((m,t)=>Math.max(m,t.id),0)+1
-  fixLevels();sel.clear();origin=null;col=new Set();filt={crit:false,range:false,from:'',to:''};showFbar()
+  fixLevels();sel.clear();origin=null;col=new Set();filt={crit:false,range:false,wip:false,h24:false,goal:false,from:'',to:''};showFbar()
   refresh();resetHist();sc.scrollTop=0;sc.scrollLeft=0
 }
 const okDiscard=()=>!dirty||confirm('Discard unsaved changes?')
@@ -771,7 +782,8 @@ function refreshView(){
 function setCollapsed(all){col=new Set(all?T.filter((t,i)=>S.grp[i]).map(t=>t.id):[]);refreshView()}
 // ---- filter bar ----
 function showFbar(){
-  $('fbar').classList.toggle('on',filt.crit||filt.range)
+  $('fbar').classList.toggle('on',fActive())
+  for(const k of ['wip','h24','goal'])$('f'+k[0].toUpperCase()+k.slice(1)).checked=filt[k]
   $('fCrit').checked=filt.crit;$('fRange').checked=filt.range;$('fFrom').value=filt.from;$('fTo').value=filt.to
   for(const k of ['fFrom','fTo'])$(k).classList.toggle('err',filt.range&&!!$(k).value.trim()&&toDay($(k).value)===null)
 }
@@ -781,8 +793,10 @@ function setFilter(f){
   if(filt.range){const d=toDay(today());if(!filt.from)filt.from=iso(d);if(!filt.to)filt.to=iso(d+7)}
   showFbar();refreshView()
 }
-for(const k of ['fCrit','fRange','fFrom','fTo'])$(k).onchange=()=>setFilter({crit:$('fCrit').checked,range:$('fRange').checked,from:$('fFrom').value.trim(),to:$('fTo').value.trim()})
-$('fClear').onclick=()=>setFilter({crit:false,range:false})
+const NOF={crit:false,range:false,wip:false,h24:false,goal:false}
+for(const k of ['fCrit','fRange','fWip','fH24','fGoal','fFrom','fTo'])$(k).onchange=()=>setFilter({crit:$('fCrit').checked,range:$('fRange').checked,
+  wip:$('fWip').checked,h24:$('fH24').checked,goal:$('fGoal').checked,from:$('fFrom').value.trim(),to:$('fTo').value.trim()})
+$('fClear').onclick=()=>setFilter(NOF)
 function rangeFilter(){
   setFilter({range:true})
   $('fFrom').select()
@@ -800,7 +814,8 @@ document.querySelectorAll('.menu>span').forEach(s=>{
 })
 const ACT={settings,undo,new:newFile,open:openFile,save:()=>save(false),saveAs:()=>save(true),insert:insertTask,del:delTasks,
   indent:()=>indent(1),outdent:()=>indent(-1),flow:flowSort,fCrit:()=>setFilter({crit:!filt.crit}),fRange:rangeFilter,
-  fClear:()=>setFilter({crit:false,range:false}),xAll:()=>setCollapsed(false),cAll:()=>setCollapsed(true)}
+  fWip:()=>setFilter({wip:!filt.wip}),fH24:()=>setFilter({h24:!filt.h24}),fGoal:()=>setFilter({goal:!filt.goal}),
+  fClear:()=>setFilter(NOF),xAll:()=>setCollapsed(false),cAll:()=>setCollapsed(true)}
 document.querySelectorAll('.dd div').forEach(d=>{
   d.onmousedown=e=>e.preventDefault()
   d.onclick=()=>{closeMenus();ACT[d.dataset.a]()}
