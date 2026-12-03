@@ -4,7 +4,7 @@ Notes for Claude when working on glorp_gantt. See README.md for the user-facing 
 
 ## What this is
 
-A single-file Gantt chart editor (`gantt_chart.html`, about 900 lines of HTML, CSS and vanilla JS). It started on 2026-11-07 in `C:\Users\ibraheem\Desktop\gantt_claude` as `index.html` and was renamed when it moved here. The git history from that folder was imported, so `git log` covers every feature since the first build.
+A single-file Gantt chart editor (`index.html`, about 1000 lines of HTML, CSS and vanilla JS). It started on 2026-11-07 in `C:\Users\ibraheem\Desktop\gantt_claude` as `index.html`. It was briefly `gantt_chart.html` and went back to `index.html` for GitHub Pages, which serves it at https://ibraheemr.github.io/glorp_gantt/ from the root of `main`. Every push to `main` redeploys it. `.nojekyll` makes Pages serve the files as they are. The git history from that folder was imported, so `git log` covers every feature since the first build.
 
 It is used to plan the TBRe Formula Student 2027 car build, converted from a ProjectLibre `.pod`. That project file (`2026_10_25 WIP Detailed Gantt Chart.json`) is the user's data and is **not** in this repo.
 
@@ -20,10 +20,10 @@ It is used to plan the TBRe Formula Student 2027 car build, converted from a Pro
 
 ## Dev workflow
 
-1. Make the change in `gantt_chart.html`. For multi-part edits, write a Python patch script to the scratchpad that asserts each `old` string occurs exactly once before replacing, then run it with `python -I`. Large inline heredocs have failed in the past.
+1. Make the change in `index.html`. For multi-part edits, write a Python patch script to the scratchpad that asserts each `old` string occurs exactly once before replacing, then run it with `python -I`. Large inline heredocs have failed in the past.
 2. Syntax-check the script block:
    ```sh
-   sed -n '/<script>/,/<\/script>/p' gantt_chart.html | sed '1d;$d' > "$TEMP/g.js" && node --check "$TEMP/g.js"
+   sed -n '/<script>/,/<\/script>/p' index.html | sed '1d;$d' > "$TEMP/g.js" && node --check "$TEMP/g.js"
    ```
 3. Test logic headlessly in node where possible: slice the code between `// ---- dates` and the table/DOM section out of the HTML, `eval` it with a stub `T`/`proj`, and run `schedule()`, `moveSel`, `flowSort`, `layout()` and so on against a real project JSON. Past harnesses checked scheduling against ProjectLibre dates, the arrow router (route-shape counts), move and flow semantics, and goal paths.
    For anything that needs the real DOM or canvas (e.g. export), copy the HTML to the scratchpad, append a `<script>` that calls `load(...)` and the function under test, and write the results into the DOM with `textContent` (`.value` isn't serialised). Then run headless Edge with `--dump-dom` through PowerShell `Start-Process -RedirectStandardOutput -Wait`; Git Bash gets no stdout from msedge. Use a fresh `--user-data-dir`. PDFs can be rendered with `pymupdf` (user site-packages, so not under `python -I`).

@@ -1,5 +1,7 @@
 # glorp_gantt
 
+### ▶ [Open the app: ibraheemr.github.io/glorp_gantt](https://ibraheemr.github.io/glorp_gantt/)
+
 ![glorp_gantt showing the example Rover Mk2 project](docs/banner.png)
 
 A compact Gantt chart editor for power users. The whole app is one HTML file. It has no server, no build step and no dependencies. Project files are plain JSON that you open from and save to your own disk.
@@ -8,7 +10,9 @@ It was built for planning a Formula Student car build, as a lighter replacement 
 
 ## Running it
 
-Open `gantt_chart.html` in a browser, either directly from disk or through a static server such as VS Code Live Server.
+Use the hosted copy at **https://ibraheemr.github.io/glorp_gantt/**. Nothing is uploaded: your projects stay on your own disk and in your browser.
+
+To run it locally, open `index.html` in a browser, either directly from disk or through a static server such as VS Code Live Server. The hosted and local copies each keep their own browser storage.
 
 To try it out, use File → Open on [examples/rover.gantt.json](examples/rover.gantt.json), the project in the screenshot above. It shows nested groups, milestones, a holiday shutdown, 24h procurement, WIP flags and two Goal paths.
 
