@@ -5,6 +5,8 @@
 html,body{margin:0;height:100%;font:12px system-ui,sans-serif;color:#222;background:#fff;overflow:hidden}
 body{display:flex;flex-direction:column}
 #bar{display:flex;border-bottom:1px solid #bbb;background:#f3f3f3;user-select:none}
+#credit{margin-left:auto;padding:3px 8px;color:#999;text-decoration:none}
+#credit:hover{color:#48c}
 .menu{position:relative}
 .menu>span{display:block;padding:3px 8px}
 .menu.open>span,.menu>span:hover{background:#dde}
@@ -92,6 +94,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
   <div data-a="xAll">Expand All</div>
   <div data-a="cAll" data-k="c">Collapse All</div>
  </div></div>
+ <a id="credit" href="https://github.com/ibraheemr/glorp_gantt" target="_blank" rel="noopener">created with github.com/ibraheemr/glorp_gantt</a>
 </div>
 <div id="main">
  <div id="left">
@@ -823,6 +826,8 @@ function ribbon(W){
   ctx.fillStyle='#f3f3f3';ctx.fillRect(0,0,W,rh)
   ctx.strokeStyle='#bbb';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,rh-.5);ctx.lineTo(W,rh-.5);ctx.stroke()
   ctx.fillStyle='#222';ctx.font='bold 13px system-ui,sans-serif';ctx.fillText(title,6,3+9)
+  const cr='created with github.com/ibraheemr/glorp_gantt';ctx.font='11px system-ui,sans-serif';ctx.fillStyle='#999'
+  ctx.fillText(cr,W-6-ctx.measureText(cr).width,3+9)
   ctx.font='11px system-ui,sans-serif';ctx.fillStyle='#333'
   lines.forEach(([s],k)=>ctx.fillText(s,6,3+18+k*16+8))
   return rh
