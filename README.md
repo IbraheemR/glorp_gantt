@@ -1,0 +1,62 @@
+# glorp_gantt
+
+A compact Gantt chart editor for power users. The whole app is one HTML file. It has no server, no build step and no dependencies. Project files are plain JSON that you open from and save to your own disk.
+
+It was built for planning a Formula Student car build, as a lighter replacement for ProjectLibre.
+
+## Running it
+
+Open `gantt_chart.html` in a browser, either directly from disk or through a static server such as VS Code Live Server.
+
+- **Chrome / Edge:** Save writes straight over the file you opened. The app remembers that file across reloads; the first save after a reload asks you to allow access again.
+- **Firefox:** pages can't overwrite files on disk, so Save downloads a copy. Set Firefox to "Always ask where to save files" to get a save dialog you can point at the original file.
+
+Your work is also kept in the browser's local storage after every change, saved or not, along with the undo history.
+
+## Features
+
+**Table** (left): drag handle, ID, Name, Start, Pred, Dur, WIP, 24h and Goal columns. Rows are 20px.
+
+- Edit any cell in place. Enter or ↑/↓ commits and moves; Esc reverts. Typing in the blank last row adds a task.
+- **Start** means "start no earlier than". Leave it blank and the task is driven by its predecessors only (or by the project start if it has none).
+- **Pred** takes comma-separated IDs. Links are finish-to-start with no lag. IDs renumber when rows move, and loops are rejected.
+- **Dur** is in working days. 0 days makes a milestone (diamond).
+- **24h** tasks run straight through non-working periods (e.g. procurement lead times).
+- **WIP** is a flag for your own tracking and filtering.
+- **Goal** highlights the chain of tasks driving that task's finish, in its own colour. The checkbox shows the colour, so the table doubles as a legend.
+- **Indent / outdent** works like ProjectLibre: a parent becomes a group spanning its children. Groups can be predecessors, and a group's predecessors also hold back its children. Groups expand and collapse with ▾/▸.
+
+**Chart** (right): a canvas with the date header, task bars, group bars, milestones and dependency arrows. Arrows are routed so they don't overlap, using the fewest bends they can. Non-working periods are shaded grey, today is shaded light red, and an active date-range filter is shaded green. Clicking a row on the chart selects it.
+
+**Project settings** (File → Project Settings): project start date and named non-working periods (holidays, shutdowns).
+
+**Filters** (View menu): critical/goal paths, date-range overlap (defaults to today through the next 7 days), WIP, 24h and Goal. Filters combine, and a bar at the bottom shows the active ones with a Clear button.
+
+**Edit → Sort by Start (Flow)** reorders rows so bars run down the chart in date order, without breaking up any group.
+
+## Keyboard
+
+| Keys | Action |
+|---|---|
+| Ctrl+O / Ctrl+S / Ctrl+Shift+S | Open / Save / Save As |
+| Ctrl+Z | Undo (up to 200 steps, kept across reloads) |
+| Ins / Ctrl+Del | Insert / delete task |
+| Alt+Shift+→ / ← | Indent / outdent |
+| Ctrl+↑ / Ctrl+↓ | Move selected tasks past their neighbouring sibling |
+| Alt+F / Alt+E / Alt+V | Open a menu; then press the underlined letter |
+
+Click the ID column to select rows (Shift for a range, Ctrl to toggle). Drag the ↕ handle to move the selected tasks with their subtasks.
+
+## File format
+
+```json
+{
+ "version": 1,
+ "project": { "start": "2026-10-26", "hol": [{ "name": "Xmas", "from": "2026-12-12", "to": "2027-01-24" }] },
+ "tasks": [
+  { "id": 1, "name": "Design", "start": "2026-10-26", "dur": 10, "preds": [], "lvl": 0, "wip": false, "h24": false, "goal": false }
+ ]
+}
+```
+
+Tasks are stored in display order. `lvl` is the outline depth, and the hierarchy comes from the order plus `lvl`. `start` may be `""` (blank). Collapsed groups, filters and undo history are browser-only and never saved in the file.
