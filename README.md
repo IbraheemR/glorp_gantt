@@ -32,6 +32,8 @@ Your work is also kept in the browser's local storage after every change, saved 
 
 **Filters** (View menu): critical/goal paths, date-range overlap (defaults to today through the next 7 days), WIP, 24h and Goal. Filters combine, and a bar at the bottom shows the active ones with a Clear button.
 
+**Export** (File → Export SVG / Export PDF) saves the chart as it's currently shown (filters and collapsed groups apply) as one page. A ribbon at the top lists the file name, project start and finish, task count, export date, non-working periods and any active filter. The PDF is a single vector page sized to fit, scaled so each row is 7mm tall. It uses the PDF's built-in Helvetica, so characters outside Western European text show as `?`.
+
 **Edit → Sort by Start (Flow)** reorders rows so bars run down the chart in date order, without breaking up any group.
 
 ## Keyboard

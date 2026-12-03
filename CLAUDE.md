@@ -26,6 +26,7 @@ It is used to plan the TBRe Formula Student 2027 car build, converted from a Pro
    sed -n '/<script>/,/<\/script>/p' gantt_chart.html | sed '1d;$d' > "$TEMP/g.js" && node --check "$TEMP/g.js"
    ```
 3. Test logic headlessly in node where possible: slice the code between `// ---- dates` and the table/DOM section out of the HTML, `eval` it with a stub `T`/`proj`, and run `schedule()`, `moveSel`, `flowSort`, `layout()` and so on against a real project JSON. Past harnesses checked scheduling against ProjectLibre dates, the arrow router (route-shape counts), move and flow semantics, and goal paths.
+   For anything that needs the real DOM or canvas (e.g. export), copy the HTML to the scratchpad, append a `<script>` that calls `load(...)` and the function under test, and write the results into the DOM with `textContent` (`.value` isn't serialised). Then run headless Edge with `--dump-dom` through PowerShell `Start-Process -RedirectStandardOutput -Wait`; Git Bash gets no stdout from msedge. Use a fresh `--user-data-dir`. PDFs can be rendered with `pymupdf` (user site-packages, so not under `python -I`).
 4. Say plainly whether something was tested in a browser. Usually it wasn't; the user checks in Firefox.
 5. Commit.
 
@@ -54,6 +55,7 @@ It is used to plan the TBRe Formula Student 2027 car build, converted from a Pro
   - `ganttHist` holds undo snapshots: 200 max, trimmed if storage fills, never written to the file.
   - `ganttView` holds collapsed groups and filters.
   - IndexedDB `gantt` holds the File System Access handle.
+- **Export:** `draw(vp)` takes an optional viewport. While exporting, the global `ctx` is swapped for a `Rec` recorder (a subset of the canvas 2D API), and `draw` runs unscrolled at full size. `toSVG` and `toPDF` serialise the recorded ops. The PDF writer is hand-rolled: one page, Helvetica/Helvetica-Bold with WinAnsi encoding, ExtGState for alpha, and `/UserUnit` when a side exceeds 14400pt.
 - **Menus:** actions are listed in the `ACT` map, keyed by `data-a`. Alt+letter opens a menu. Access keys are the first letter unless `data-k` overrides it, and must be unique within each menu.
 
 ## ProjectLibre `.pod` import (one-off, done)

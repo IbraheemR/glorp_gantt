@@ -70,6 +70,8 @@ body.dragging,body.dragging *{cursor:grabbing!important}
   <div data-a="open">Open…<i>Ctrl+O</i></div><hr>
   <div data-a="save">Save<i>Ctrl+S</i></div>
   <div data-a="saveAs" data-k="a">Save As…<i>Ctrl+Shift+S</i></div><hr>
+  <div data-a="expSvg" data-k="e">Export SVG…</div>
+  <div data-a="expPdf" data-k="d">Export PDF…</div><hr>
   <div data-a="settings">Project Settings…</div>
  </div></div>
  <div class="menu"><span>Edit</span><div class="dd">
@@ -119,7 +121,8 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 <script>
 const ROW=20, HDR=40, MS=864e5
 const $=id=>document.getElementById(id)
-const tbody=$('tbody'), sc=$('sc'), sp=$('sp'), cv=$('cv'), ctx=cv.getContext('2d')
+const tbody=$('tbody'), sc=$('sc'), sp=$('sp'), cv=$('cv'), cvCtx=cv.getContext('2d')
+let ctx=cvCtx // swapped for a recorder while exporting
 let T=[], nextId=1, sel=new Set(), anchor=null, S, dw=16, origin=null, endDay=0
 let fh=null, fname='untitled.gantt.json', dirty=false, proj
 // view state (not saved in the file): collapsed groups, filter, visible rows V and task->row map RW
@@ -599,13 +602,14 @@ function sizeCanvas(){
 }
 const P=v=>Math.round(v)+.5
 function tri(pts){ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let k=2;k<pts.length;k+=2)ctx.lineTo(pts[k],pts[k+1]);ctx.closePath();ctx.fill()}
-function draw(){
+// vp (export only): draw the whole chart at {W,H}, unscrolled and without the row selection
+function draw(vp){
   if(!S)return
-  const W=sc.clientWidth,H=sc.clientHeight,sl=sc.scrollLeft,st=sc.scrollTop,n=T.length
+  const W=vp?vp.W:sc.clientWidth,H=vp?vp.H:sc.clientHeight,sl=vp?0:sc.scrollLeft,st=vp?0:sc.scrollTop,n=T.length
   const X=d=>(d-origin)*dw-sl, Y=i=>HDR+RW[i]*ROW-st
   ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
   ctx.fillStyle='#e3ecfa'
-  for(const i of selIdx())if(RW[i]>=0)ctx.fillRect(0,Y(i),W,ROW)
+  if(!vp)for(const i of selIdx())if(RW[i]>=0)ctx.fillRect(0,Y(i),W,ROW)
   // non-working periods
   ctx.fillStyle='rgba(0,0,0,.08)'
   for(let d=origin+Math.floor(sl/dw),e=origin+Math.ceil((sl+W)/dw);d<=e;d++){
@@ -671,7 +675,7 @@ function draw(){
     ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(x-1,y+3,tw+3,14)
     ctx.fillStyle='#222';ctx.fillText(nm,x+.5,y+10)
   }
-  header(W,X)
+  header(W,X,sl)
 }
 // Route each dependency so arrows don't share segments and use as few bends as possible:
 // end face -> top/bottom of the successor near its start (1 bend), else end face -> start face,
@@ -748,10 +752,10 @@ function unitLabel(u,d,w){
   if(u==='year')return String(t.getUTCFullYear())
   return w>=60?MON[t.getUTCMonth()]+' '+t.getUTCFullYear():w>=26?MON[t.getUTCMonth()]:MON[t.getUTCMonth()][0]
 }
-function header(W,X){
+function header(W,X,sl){
   ctx.fillStyle='#f3f3f3';ctx.fillRect(0,0,W,HDR)
   ctx.strokeStyle='#bbb';ctx.beginPath();ctx.moveTo(0,19.5);ctx.lineTo(W,19.5);ctx.moveTo(0,39.5);ctx.lineTo(W,39.5);ctx.stroke()
-  const d0=origin+Math.floor(sc.scrollLeft/dw), d1=origin+Math.ceil((sc.scrollLeft+W)/dw)
+  const d0=origin+Math.floor(sl/dw), d1=origin+Math.ceil((sl+W)/dw)
   const [top,bot]=dw>=16?['month','day']:dw>=4?['month','week']:dw>=1.2?['year','month']:['year','year']
   ctx.font='11px system-ui,sans-serif';ctx.textBaseline='middle'
   for(const [y,u] of [[0,top],[20,bot]]){
@@ -767,6 +771,122 @@ function header(W,X){
     }
     ctx.stroke()
   }
+}
+// ---- export (SVG / single-page PDF) ----
+// A stand-in for the canvas context that records what draw() paints, in pixels, so the same
+// drawing code produces both formats. Text is measured with Arial, which matches PDF Helvetica.
+const mctx=document.createElement('canvas').getContext('2d'), efont=f=>f.replace(/system-ui,\s*sans-serif/,'Arial,Helvetica,sans-serif')
+class Rec{
+  constructor(){this.ops=[];this.stk=[];this.tx=0;this.ty=0;this.p=[];this.fillStyle='#000';this.strokeStyle='#000';this.lineWidth=1;this.font='11px system-ui,sans-serif';this.textBaseline='middle'}
+  save(){this.stk.push([this.tx,this.ty])}
+  restore(){[this.tx,this.ty]=this.stk.pop()}
+  translate(x,y){this.tx+=x;this.ty+=y}
+  beginPath(){this.p=[]}
+  moveTo(x,y){this.p.push({pts:[[x+this.tx,y+this.ty]],closed:false})}
+  lineTo(x,y){const s=this.p[this.p.length-1];if(s)s.pts.push([x+this.tx,y+this.ty]);else this.moveTo(x,y)}
+  closePath(){const s=this.p[this.p.length-1];if(s)s.closed=true}
+  fill(){this.ops.push({t:'p',p:this.p.map(s=>({pts:[...s.pts],closed:s.closed})),c:this.fillStyle,f:1})}
+  stroke(){this.ops.push({t:'p',p:this.p.map(s=>({pts:[...s.pts],closed:s.closed})),c:this.strokeStyle,f:0,w:this.lineWidth})}
+  rect(x,y,w,h,f){if(w<0){x+=w;w=-w}if(h<0){y+=h;h=-h};this.ops.push({t:'r',x:x+this.tx,y:y+this.ty,w,h,c:f?this.fillStyle:this.strokeStyle,f,w2:this.lineWidth})}
+  fillRect(x,y,w,h){this.rect(x,y,w,h,1)}
+  strokeRect(x,y,w,h){this.rect(x,y,w,h,0)}
+  fillText(s,x,y){this.ops.push({t:'t',s:String(s),x:x+this.tx,y:y+this.ty,c:this.fillStyle,b:/bold/.test(this.font),z:+this.font.match(/([\d.]+)px/)[1]})}
+  measureText(s){mctx.font=efont(this.font);return mctx.measureText(s)}
+}
+// '#rgb' | '#rrggbb' | 'rgb(a)(...)' -> [r,g,b (0-255), alpha]
+function rgba(c){
+  if(c[0]==='#'){const h=c.length===4?c.slice(1).replace(/./g,'$&$&'):c.slice(1);return [0,2,4].map(k=>parseInt(h.slice(k,k+2),16)).concat(1)}
+  const v=c.match(/[\d.]+/g).map(Number);return [v[0],v[1],v[2],v.length>3?v[3]:1]
+}
+const num=v=>String(+v.toFixed(2))
+// Ribbon above the chart with the project's settings; returns its height.
+function ribbon(W){
+  const lines=[], ps=toDay(proj.start)
+  let fin=ps;T.forEach((t,i)=>{if(!S.grp[i])fin=Math.max(fin,t.dur?S.f[i]-1:S.f[i])})
+  lines.push(['Project start '+proj.start+'    Finish '+iso(fin)+'    Tasks '+V.length+(V.length<T.length?' of '+T.length:'')+'    Exported '+today(),0])
+  if(proj.hol.length){
+    // wrap the non-working periods to the page width
+    ctx.font='11px system-ui,sans-serif'
+    let s='Non-working:'
+    for(const h of proj.hol){
+      const p=' '+(h.name?h.name+' ':'')+h.from+(h.to!==h.from?' – '+h.to:'')+';'
+      if(ctx.measureText(s+p).width>W-12){lines.push([s,0]);s='   '}
+      s+=p
+    }
+    lines.push([s.replace(/;$/,''),0])
+  }
+  if(fActive()){
+    const f=[filt.crit&&'critical/goal paths',filt.range&&'overlaps '+filt.from+' – '+filt.to,filt.wip&&'WIP',filt.h24&&'24h',filt.goal&&'Goal'].filter(Boolean)
+    lines.push(['Filter: '+f.join(', '),0])
+  }
+  const title=fname.replace(/\.json$/i,'').replace(/\.gantt$/i,''), rh=3+18+lines.length*16+3
+  ctx.fillStyle='#f3f3f3';ctx.fillRect(0,0,W,rh)
+  ctx.strokeStyle='#bbb';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,rh-.5);ctx.lineTo(W,rh-.5);ctx.stroke()
+  ctx.fillStyle='#222';ctx.font='bold 13px system-ui,sans-serif';ctx.fillText(title,6,3+9)
+  ctx.font='11px system-ui,sans-serif';ctx.fillStyle='#333'
+  lines.forEach(([s],k)=>ctx.fillText(s,6,3+18+k*16+8))
+  return rh
+}
+// Record the ribbon plus the whole (filtered/collapsed) chart as one page.
+function recordChart(){
+  let b=toDay(proj.start);for(const i of V)b=Math.max(b,S.f[i])
+  const W=Math.max(600,(b+7-origin)*dw), CH=HDR+V.length*ROW, rec=new Rec()
+  ctx=rec
+  try{const rh=ribbon(W);rec.translate(0,rh);draw({W,H:CH});return {ops:rec.ops,W,H:rh+CH}}
+  finally{ctx=cvCtx}
+}
+const escX=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
+function toSVG({ops,W,H}){
+  const paint=(c,f,w)=>{const [r,g,b,a]=rgba(c),hx='#'+[r,g,b].map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')
+    return f?`fill="${hx}"${a<1?` fill-opacity="${a}"`:''}`:`fill="none" stroke="${hx}" stroke-width="${w}"${a<1?` stroke-opacity="${a}"`:''}`}
+  const out=[`<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="${num(W)}" height="${num(H)}" viewBox="0 0 ${num(W)} ${num(H)}">`,
+    '<style>text{font-family:Arial,Helvetica,sans-serif;white-space:pre}</style>']
+  for(const o of ops){
+    if(o.t==='r')out.push(`<rect x="${num(o.x)}" y="${num(o.y)}" width="${num(o.w)}" height="${num(o.h)}" ${paint(o.c,o.f,o.w2)}/>`)
+    else if(o.t==='p'){const d=o.p.map(s=>'M'+s.pts.map(([x,y])=>num(x)+' '+num(y)).join('L')+(s.closed?'Z':'')).join('');if(d)out.push(`<path d="${d}" ${paint(o.c,o.f,o.w)}/>`)}
+    else out.push(`<text x="${num(o.x)}" y="${num(o.y+o.z*.35)}" font-size="${o.z}"${o.b?' font-weight="bold"':''} ${paint(o.c,1)}>${escX(o.s)}</text>`)
+  }
+  out.push('</svg>');return out.join('\n')
+}
+// Minimal vector PDF: one page sized to the chart, scaled so each 20px row is 7mm tall.
+// Text uses the built-in Helvetica fonts (WinAnsi); characters outside it become '?'.
+const WIN={'€':128,'‚':130,'ƒ':131,'„':132,'…':133,'†':134,'‡':135,'ˆ':136,'‰':137,'Š':138,'‹':139,'Œ':140,'Ž':142,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'˜':152,'™':153,'š':154,'›':155,'œ':156,'ž':158,'Ÿ':159}
+const pdfStr=s=>'('+[...s].map(ch=>{let c=WIN[ch]??ch.charCodeAt(0);if(ch.length>1||c>255||(c>=128&&c<160&&!WIN[ch]))c=63
+  const x=String.fromCharCode(c);return x==='('||x===')'||x==='\\'?'\\'+x:x}).join('')+')'
+function toPDF({ops,W,H}){
+  const k=7/25.4*72/ROW, pw=W*k, ph=H*k, u=Math.max(1,pw/14400,ph/14400) // PDF viewers cap pages at 14400 units; UserUnit scales beyond
+  const gs=new Map(), G=a=>{if(!gs.has(a))gs.set(a,'/G'+gs.size);return gs.get(a)}
+  const c=[`q ${num(k/u)} 0 0 ${num(-k/u)} 0 ${num(ph/u)} cm 1 1 1 rg 0 0 ${num(W)} ${num(H)} re f`]
+  let cur=''
+  const paint=(col,f,w)=>{const [r,g,b,a]=rgba(col), s=`${G(a)} gs ${[r,g,b].map(v=>num(v/255)).join(' ')} ${f?'rg':'RG'}${f?'':' '+num(w)+' w'}`;if(s!==cur){c.push(s);cur=s}}
+  for(const o of ops){
+    if(o.t==='r'){paint(o.c,o.f,o.w2);c.push(`${num(o.x)} ${num(o.y)} ${num(o.w)} ${num(o.h)} re ${o.f?'f':'S'}`)}
+    else if(o.t==='p'){
+      if(!o.p.length)continue
+      paint(o.c,o.f,o.w)
+      c.push(o.p.map(s=>s.pts.map(([x,y],j)=>`${num(x)} ${num(y)} ${j?'l':'m'}`).join(' ')+(s.closed?' h':'')).join(' ')+(o.f?' f':' S'))
+    }else{paint(o.c,1);c.push(`BT /${o.b?'F2':'F1'} ${o.z} Tf 1 0 0 -1 ${num(o.x)} ${num(o.y+o.z*.35)} Tm ${pdfStr(o.s)} Tj ET`)}
+  }
+  c.push('Q')
+  const stream=c.join('\n'), ext=[...gs].map(([a,n])=>`${n} <</Type/ExtGState/ca ${a}/CA ${a}>>`).join(' ')
+  const objs=['<</Type/Catalog/Pages 2 0 R>>','<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${num(pw/u)} ${num(ph/u)}]${u>1?'/UserUnit '+num(u):''}/Resources<</Font<</F1 5 0 R/F2 6 0 R>>/ExtGState<<${ext}>>>>/Contents 4 0 R>>`,
+    `<</Length ${stream.length}>>\nstream\n${stream}\nendstream`,
+    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>','<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>']
+  let pdf='%PDF-1.6\n%\xe2\xe3\xcf\xd3\n'; const off=[]
+  objs.forEach((o,i)=>{off.push(pdf.length);pdf+=`${i+1} 0 obj\n${o}\nendobj\n`})
+  const xr=pdf.length
+  pdf+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')
+  pdf+=`trailer\n<</Size ${objs.length+1}/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`
+  return Uint8Array.from(pdf,ch=>ch.charCodeAt(0))
+}
+function exportChart(kind){
+  const f=flush()
+  const page=recordChart(), base=fname.replace(/\.json$/i,'').replace(/\.gantt$/i,'')
+  const blob=kind==='svg'?new Blob([toSVG(page)],{type:'image/svg+xml'}):new Blob([toPDF(page)],{type:'application/pdf'})
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=base+'.'+kind;a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  restore(f)
 }
 function refresh(){
   S=schedule()
@@ -815,7 +935,7 @@ document.querySelectorAll('.menu>span').forEach(s=>{
 const ACT={settings,undo,new:newFile,open:openFile,save:()=>save(false),saveAs:()=>save(true),insert:insertTask,del:delTasks,
   indent:()=>indent(1),outdent:()=>indent(-1),flow:flowSort,fCrit:()=>setFilter({crit:!filt.crit}),fRange:rangeFilter,
   fWip:()=>setFilter({wip:!filt.wip}),fH24:()=>setFilter({h24:!filt.h24}),fGoal:()=>setFilter({goal:!filt.goal}),
-  fClear:()=>setFilter(NOF),xAll:()=>setCollapsed(false),cAll:()=>setCollapsed(true)}
+  fClear:()=>setFilter(NOF),expSvg:()=>exportChart('svg'),expPdf:()=>exportChart('pdf'),xAll:()=>setCollapsed(false),cAll:()=>setCollapsed(true)}
 document.querySelectorAll('.dd div').forEach(d=>{
   d.onmousedown=e=>e.preventDefault()
   d.onclick=()=>{closeMenus();ACT[d.dataset.a]()}
