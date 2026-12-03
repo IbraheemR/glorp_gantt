@@ -4,7 +4,7 @@ Notes for Claude when working on glorp_gantt. See README.md for the user-facing 
 
 ## What this is
 
-A single-file Gantt chart editor (`index.html`, about 1000 lines of HTML, CSS and vanilla JS). It started on 2026-11-07 in `C:\Users\ibraheem\Desktop\gantt_claude` as `index.html`. It was briefly `gantt_chart.html` and went back to `index.html` for GitHub Pages, which serves it at https://ibraheemr.github.io/glorp_gantt/ from the root of `main`. Every push to `main` redeploys it. `.nojekyll` makes Pages serve the files as they are. The git history from that folder was imported, so `git log` covers every feature since the first build.
+A single-file Gantt chart editor (`index.html`, about 1000 lines of HTML, CSS and vanilla JS). It started on 2026-11-07 in `C:\Users\ibraheem\Desktop\gantt_claude` as `index.html`. It was briefly `gantt_chart.html` and went back to `index.html` for GitHub Pages, which serves it from the root of `main`. The live URL is https://www.ibraheemrodrigues.com/glorp_gantt/: the user-site repo `ibraheemr.github.io` has that custom domain, so `ibraheemr.github.io/glorp_gantt/` redirects there. Every push to `main` redeploys it. `.nojekyll` makes Pages serve the files as they are. The git history from that folder was imported, so `git log` covers every feature since the first build.
 
 It is used to plan the TBRe Formula Student 2027 car build, converted from a ProjectLibre `.pod`. That project file (`2026_10_25 WIP Detailed Gantt Chart.json`) is the user's data and is **not** in this repo.
 

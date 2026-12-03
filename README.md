@@ -1,6 +1,6 @@
 # glorp_gantt
 
-### ▶ [Open the app: ibraheemr.github.io/glorp_gantt](https://ibraheemr.github.io/glorp_gantt/)
+### ▶ [Open the app: ibraheemrodrigues.com/glorp_gantt](https://www.ibraheemrodrigues.com/glorp_gantt/)
 
 ![glorp_gantt showing the example Rover Mk2 project](docs/banner.png)
 
@@ -10,7 +10,7 @@ It was built for planning a Formula Student car build, as a lighter replacement 
 
 ## Running it
 
-Use the hosted copy at **https://ibraheemr.github.io/glorp_gantt/**. Nothing is uploaded: your projects stay on your own disk and in your browser.
+Use the hosted copy at **https://www.ibraheemrodrigues.com/glorp_gantt/**. Nothing is uploaded: your projects stay on your own disk and in your browser.
 
 To run it locally, open `index.html` in a browser, either directly from disk or through a static server such as VS Code Live Server. The hosted and local copies each keep their own browser storage.
 
