@@ -1,5 +1,7 @@
 # glorp_gantt
 
+![glorp_gantt showing the example Rover Mk2 project](docs/banner.png)
+
 A compact Gantt chart editor for power users. The whole app is one HTML file. It has no server, no build step and no dependencies. Project files are plain JSON that you open from and save to your own disk.
 
 It was built for planning a Formula Student car build, as a lighter replacement for ProjectLibre.
@@ -7,6 +9,8 @@ It was built for planning a Formula Student car build, as a lighter replacement 
 ## Running it
 
 Open `gantt_chart.html` in a browser, either directly from disk or through a static server such as VS Code Live Server.
+
+To try it out, use File → Open on [examples/rover.gantt.json](examples/rover.gantt.json), the project in the screenshot above. It shows nested groups, milestones, a holiday shutdown, 24h procurement, WIP flags and two Goal paths.
 
 - **Chrome / Edge:** Save writes straight over the file you opened. The app remembers that file across reloads; the first save after a reload asks you to allow access again.
 - **Firefox:** pages can't overwrite files on disk, so Save downloads a copy. Set Firefox to "Always ask where to save files" to get a save dialog you can point at the original file.

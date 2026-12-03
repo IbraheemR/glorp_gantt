@@ -1,0 +1,279 @@
+{
+ "version": 1,
+ "project": {
+  "start": "2026-11-16",
+  "hol": [
+   {
+    "name": "Christmas shutdown",
+    "from": "2026-12-19",
+    "to": "2027-01-03"
+   }
+  ]
+ },
+ "tasks": [
+  {
+   "id": 1,
+   "name": "Rover Mk2",
+   "start": "",
+   "dur": 0,
+   "preds": [],
+   "lvl": 0,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 2,
+   "name": "Design",
+   "start": "",
+   "dur": 0,
+   "preds": [],
+   "lvl": 1,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 3,
+   "name": "Requirements review",
+   "start": "2026-11-16",
+   "dur": 3,
+   "preds": [],
+   "lvl": 2,
+   "wip": true,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 4,
+   "name": "Chassis CAD",
+   "start": "",
+   "dur": 6,
+   "preds": [
+    3
+   ],
+   "lvl": 2,
+   "wip": true,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 5,
+   "name": "Electronics schematic",
+   "start": "",
+   "dur": 5,
+   "preds": [
+    3
+   ],
+   "lvl": 2,
+   "wip": true,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 6,
+   "name": "Design freeze",
+   "start": "",
+   "dur": 0,
+   "preds": [
+    4,
+    5
+   ],
+   "lvl": 2,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 7,
+   "name": "Procurement",
+   "start": "",
+   "dur": 0,
+   "preds": [],
+   "lvl": 1,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 8,
+   "name": "Order motors & drivers",
+   "start": "",
+   "dur": 21,
+   "preds": [
+    6
+   ],
+   "lvl": 2,
+   "wip": false,
+   "h24": true,
+   "goal": false
+  },
+  {
+   "id": 9,
+   "name": "Order PCBs",
+   "start": "",
+   "dur": 10,
+   "preds": [
+    5
+   ],
+   "lvl": 2,
+   "wip": false,
+   "h24": true,
+   "goal": false
+  },
+  {
+   "id": 10,
+   "name": "Order aluminium stock",
+   "start": "",
+   "dur": 7,
+   "preds": [
+    6
+   ],
+   "lvl": 2,
+   "wip": false,
+   "h24": true,
+   "goal": false
+  },
+  {
+   "id": 11,
+   "name": "Build",
+   "start": "",
+   "dur": 0,
+   "preds": [],
+   "lvl": 1,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 12,
+   "name": "Machine chassis",
+   "start": "",
+   "dur": 6,
+   "preds": [
+    10
+   ],
+   "lvl": 2,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 13,
+   "name": "Assemble PCBs",
+   "start": "",
+   "dur": 3,
+   "preds": [
+    9
+   ],
+   "lvl": 2,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 14,
+   "name": "Integrate drivetrain",
+   "start": "",
+   "dur": 4,
+   "preds": [
+    8,
+    12
+   ],
+   "lvl": 2,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 15,
+   "name": "Wiring loom",
+   "start": "",
+   "dur": 3,
+   "preds": [
+    12,
+    13
+   ],
+   "lvl": 2,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 16,
+   "name": "First power-on",
+   "start": "",
+   "dur": 0,
+   "preds": [
+    14,
+    15
+   ],
+   "lvl": 2,
+   "wip": false,
+   "h24": false,
+   "goal": true
+  },
+  {
+   "id": 17,
+   "name": "Test",
+   "start": "",
+   "dur": 0,
+   "preds": [
+    16
+   ],
+   "lvl": 1,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 18,
+   "name": "Bench tests",
+   "start": "",
+   "dur": 4,
+   "preds": [],
+   "lvl": 2,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 19,
+   "name": "Software tuning",
+   "start": "2027-01-11",
+   "dur": 6,
+   "preds": [],
+   "lvl": 2,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 20,
+   "name": "Field trial",
+   "start": "",
+   "dur": 3,
+   "preds": [
+    18,
+    19
+   ],
+   "lvl": 2,
+   "wip": false,
+   "h24": false,
+   "goal": false
+  },
+  {
+   "id": 21,
+   "name": "Demo day",
+   "start": "",
+   "dur": 0,
+   "preds": [
+    17
+   ],
+   "lvl": 1,
+   "wip": false,
+   "h24": false,
+   "goal": true
+  }
+ ]
+}
