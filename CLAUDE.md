@@ -27,8 +27,9 @@ It is used to plan the TBRe Formula Student 2027 car build, converted from a Pro
    ```
 3. Test logic headlessly in node where possible: slice the code between `// ---- dates` and the table/DOM section out of the HTML, `eval` it with a stub `T`/`proj`, and run `schedule()`, `moveSel`, `flowSort`, `layout()` and so on against a real project JSON. Past harnesses checked scheduling against ProjectLibre dates, the arrow router (route-shape counts), move and flow semantics, and goal paths.
    For anything that needs the real DOM or canvas (e.g. export), copy the HTML to the scratchpad, append a `<script>` that calls `load(...)` and the function under test, and write the results into the DOM with `textContent` (`.value` isn't serialised). Then run headless Edge with `--dump-dom` through PowerShell `Start-Process -RedirectStandardOutput -Wait`; Git Bash gets no stdout from msedge. Use a fresh `--user-data-dir`. PDFs can be rendered with `pymupdf` (user site-packages, so not under `python -I`).
-4. Say plainly whether something was tested in a browser. Usually it wasn't; the user checks in Firefox.
-5. Commit.
+4. Run the browser regression suite: `python -I tests/run.py index.html` (about 30 s). It drives every feature in headless Edge through the DOM and compares each step's snapshot (DOM, focus, canvas pixel hash, localStorage, downloads, layout) with `tests/golden.json.gz`. After an intended behaviour change, re-record with `--record` and check the scenario still exercises the change. `--ref <old build>` also reloads storage written by the old build. The golden file is specific to this machine's Edge and fonts.
+5. Say plainly whether something was tested in a browser. Usually it wasn't; the user checks in Firefox.
+6. Commit.
 
 ## Architecture notes
 
