@@ -27,7 +27,7 @@ Your work is also kept in the browser's local storage after every change, saved 
 
 - Edit any cell in place. Enter or ↑/↓ commits and moves; Esc reverts. Typing in the blank last row adds a task.
 - **Start** shows the scheduled start. New tasks have no start date of their own, so they are driven by their predecessors only (or by the project start if they have none).
-- **SNET** (start no earlier than) is ticked when the task has its own start date, which then acts as a floor. Typing a date into Start ticks it. Ticking it pins the start at the date shown, and unticking it clears the date.
+- **SNET** (start no earlier than) is ticked when the task has its own start date, which then acts as a floor. Typing a date into Start ticks it. Ticking it pins the start at the date shown, and unticking it clears the date. The ▲/▼ arrows in the Start cell move the start a day later or earlier (skipping non-working days unless the task is 24h) and tick SNET.
 - **Pred** takes comma-separated IDs. Links are finish-to-start with no lag. IDs renumber when rows move, and loops are rejected.
 - **Dur** is in working days. 0 days makes a milestone (diamond).
 - **24h** tasks run straight through non-working periods (e.g. procurement lead times).

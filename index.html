@@ -25,8 +25,12 @@ body{display:flex;flex-direction:column}
 .row{height:20px;border-bottom:1px solid #e4e4e4}
 .row>*{flex:none;height:19px;line-height:19px;padding:0 3px;border:0;border-right:1px solid #e4e4e4;font:inherit;color:inherit;background:transparent;outline:0}
 .row input:focus{background:#fff;box-shadow:inset 0 0 0 1px #48c}
-.row>.nc{position:relative;padding:0}
-.nc input{width:100%;height:19px;padding:0 3px;border:0;font:inherit;color:inherit;background:transparent;outline:0}
+.row>.nc,.row>.sw{position:relative;padding:0}
+.nc input,.sw input{width:100%;height:19px;padding:0 3px;border:0;font:inherit;color:inherit;background:transparent;outline:0}
+.sw input{padding-right:12px}
+.sw .ud{position:absolute;right:0;top:0;width:10px;display:flex;flex-direction:column;font-size:7px;line-height:9px;color:#999;cursor:pointer;user-select:none}
+.ud b{font-weight:normal;text-align:center;height:9px}
+.ud b:hover{color:#48c}
 .nc .tg{position:absolute;top:0;width:12px;text-align:center;color:#666;cursor:pointer;user-select:none}
 .row .id{color:#888;text-align:right;cursor:default;user-select:none;background:#f7f7f7}
 .row.sel{background:#e3ecfa}
@@ -217,7 +221,7 @@ function schedule(){
 // ---- table ----
 function mkRow(){
   const r=document.createElement('div');r.className='row'
-  r.innerHTML='<div class="dh w6" title="Drag to move">↕</div><div class="id w0"></div><div class="nc w1"><span class="tg"></span><input class="n" data-c="name"></div><input class="w2" data-c="start"><input type="checkbox" class="w4" data-c="snet" title="Start no earlier than"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip"><input type="checkbox" class="w5" data-c="h24"><input type="checkbox" class="w5" data-c="goal">'
+  r.innerHTML='<div class="dh w6" title="Drag to move">↕</div><div class="id w0"></div><div class="nc w1"><span class="tg"></span><input class="n" data-c="name"></div><div class="sw w2"><input data-c="start"><span class="ud"><b data-d="1" title="Later">▲</b><b data-d="-1" title="Earlier">▼</b></span></div><input type="checkbox" class="w4" data-c="snet" title="Start no earlier than"><input class="w3" data-c="pred"><input class="w4" data-c="dur"><input type="checkbox" class="w5" data-c="wip"><input type="checkbox" class="w5" data-c="h24"><input type="checkbox" class="w5" data-c="goal">'
   return r
 }
 const rowOf=el=>el.closest('.row'), cell=(r,c)=>r.querySelector(`[data-c="${c}"]`)
@@ -256,7 +260,7 @@ function renderTable(){
   while(R.length>m+1)tbody.lastChild.remove()
   for(let r=0;r<=m;r++){
     const i=r<m?V[r]:n, row=R[r], t=T[i], g=t&&S.grp[i]
-    const [,id,nc,st,snet,pr,du,wip,h24,goal]=row.children, tg=nc.firstChild, nm=nc.lastChild
+    const [,id,nc,sw,snet,pr,du,wip,h24,goal]=row.children, tg=nc.firstChild, nm=nc.lastChild, st=sw.firstChild
     row.dataset.i=i
     row.className='row'+(g?' grp':'')+((t?sel.has(t.id):!n)?' sel':'')
     id.textContent=t?i+1:''
@@ -264,6 +268,7 @@ function renderTable(){
     tg.textContent=g?(col.has(t.id)?'▸':'▾'):'';tg.style.left=ind+'px'
     setv(nm,t?t.name:'');nm.style.paddingLeft=ind+12+'px'
     setv(st,t?iso(S.s[i]):'');st.readOnly=g;st.classList.toggle('calc',!!t&&(g||S.push[i]||!t.start))
+    sw.lastChild.style.display=t&&!g?'':'none'
     snet.checked=!!t?.start&&!g;snet.disabled=!t||g
     setv(pr,t?t.preds.map(id=>S.idx.get(id)+1).filter(x=>x).sort((a,b)=>a-b).join(','):'')
     setv(du,t?(g?S.work(i):t.dur):'');du.readOnly=g;du.classList.toggle('calc',!!g)
@@ -420,6 +425,18 @@ function nudge(d){
   if(ch){setDirty(true);refresh()}
   restore(f)
 }
+// Start stepper: move the start a day later/earlier (to the next working day unless 24h) and keep it as SNET.
+tbody.addEventListener('mousedown',e=>{
+  const d=+e.target.dataset.d;if(!d)return
+  e.preventDefault()
+  const t=T[+rowOf(e.target).dataset.i], f=flush(), i=t&&S.idx.get(t.id)
+  if(!t||S.grp[i])return restore(f)
+  sel=new Set([t.id]);anchor=t.id
+  let x=S.s[i]+d;if(!t.h24)while(S.off.has(x))x+=d
+  x=Math.max(x,toDay(proj.start))
+  if(t.start!==iso(x)){t.start=iso(x);setDirty(true)}
+  refresh();restore(f)
+})
 // Drag handle: drop position is the row boundary under the pointer (shown as a blue line).
 tbody.addEventListener('mousedown',e=>{
   if(!e.target.classList.contains('dh'))return
