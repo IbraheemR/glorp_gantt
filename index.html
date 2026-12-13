@@ -501,7 +501,7 @@ function undo(){
   const f=flush()
   if(hist.length>1){
     hist.pop()
-    const st=JSON.parse(hist[hist.length-1]);T=st.T;proj={hol:[],...st.proj};nextId=st.nextId
+    const st=JSON.parse(hist[hist.length-1]);T=st.T;proj={...st.proj,hol:st.proj.hol??[]};nextId=st.nextId
     refresh();setDirty(hist[hist.length-1]!==savedSnap);persistHist()
   }
   restore(f)
