@@ -78,10 +78,10 @@ body.dragging,body.dragging *{cursor:grabbing!important}
  </div></div>
  <div class="menu"><span>Edit</span><div class="dd">
   <div data-a="undo">Undo<i>Ctrl+Z</i></div><hr>
-  <div data-a="insert">Insert Task<i>Ins</i></div>
+  <div data-a="insert">Insert Task<i>Ctrl+I</i></div>
   <div data-a="del">Delete Task<i>Ctrl+Del</i></div><hr>
-  <div data-a="indent" data-k="n">Indent<i>Alt+Shift+→</i></div>
-  <div data-a="outdent">Outdent<i>Alt+Shift+←</i></div><hr>
+  <div data-a="indent" data-k="n">Indent<i>Ctrl+]</i></div>
+  <div data-a="outdent">Outdent<i>Ctrl+[</i></div><hr>
   <div data-a="flow">Sort by Start (Flow)</div>
  </div></div>
  <div class="menu"><span>View</span><div class="dd">
@@ -996,9 +996,8 @@ document.addEventListener('keydown',e=>{
     if(a.tagName==='INPUT'&&(!a.dataset.c||a.value!==a._v))return
     e.preventDefault();undo()
   }
-  else if(e.altKey&&e.shiftKey&&e.key==='ArrowRight'){e.preventDefault();indent(1)}
-  else if(e.altKey&&e.shiftKey&&e.key==='ArrowLeft'){e.preventDefault();indent(-1)}
-  else if(e.key==='Insert'){e.preventDefault();insertTask()}
+  else if(ctrl&&(e.code==='BracketRight'||e.code==='BracketLeft')){e.preventDefault();indent(e.code==='BracketRight'?1:-1)}
+  else if(ctrl&&k==='i'&&!e.shiftKey){e.preventDefault();insertTask()}
   else if(ctrl&&e.key==='Delete'){e.preventDefault();delTasks()}
   else if(ctrl&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();nudge(e.key==='ArrowUp'?-1:1)}
   else if(e.key==='Escape')closeMenus()

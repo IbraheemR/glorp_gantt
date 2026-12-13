@@ -51,8 +51,8 @@ Your work is also kept in the browser's local storage after every change, saved 
 |---|---|
 | Ctrl+O / Ctrl+S / Ctrl+Shift+S | Open / Save / Save As |
 | Ctrl+Z | Undo (up to 200 steps, kept across reloads) |
-| Ins / Ctrl+Del | Insert / delete task |
-| Alt+Shift+→ / ← | Indent / outdent |
+| Ctrl+I / Ctrl+Del | Insert / delete task |
+| Ctrl+] / Ctrl+[ | Indent / outdent |
 | Ctrl+↑ / Ctrl+↓ | Move selected tasks past their neighbouring sibling |
 | Alt+F / Alt+E / Alt+V | Open a menu; then press the underlined letter |
 
