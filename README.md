@@ -14,6 +14,8 @@ Use the hosted copy at **https://www.ibraheemrodrigues.com/glorp_gantt/**. Nothi
 
 To run it locally, open `index.html` in a browser, either directly from disk or through a static server such as VS Code Live Server. The hosted and local copies each keep their own browser storage.
 
+In Edge or Chrome you can install the hosted app as a standalone app (Edge: ⋯ → Apps → Install this site as an app) and pin it to the taskbar.
+
 To try it out, use File → Open on [examples/rover.gantt.json](examples/rover.gantt.json), the project in the screenshot above. It shows nested groups, milestones, a holiday shutdown, 24h procurement, WIP flags and two Goal paths.
 
 - **Chrome / Edge:** Save writes straight over the file you opened. The app remembers that file across reloads; the first save after a reload asks you to allow access again.

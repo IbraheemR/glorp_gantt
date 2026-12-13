@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+ <!-- a scaled-up corner of the chart: date header, group bar, two linked tasks, milestone -->
+ <rect width="512" height="512" fill="#fff"/>
+ <rect width="512" height="120" fill="#f3f3f3"/>
+ <path d="M0 60H512M0 120H512" stroke="#bbb" stroke-width="6"/>
+ <path d="M64 60V120M128 60V120M192 60V120M256 60V120M320 60V120M384 60V120M448 60V120" stroke="#ccc" stroke-width="4"/>
+ <g transform="translate(-8 0)">
+  <rect x="64" y="151" width="384" height="22.5" fill="#333"/>
+  <path d="M64 173H86.5L64 191.5ZM448 173H425.5L448 191.5Z" fill="#333"/>
+  <path d="M256 259H296V306M384 349H448V392" fill="none" stroke="#777" stroke-width="6"/>
+  <path d="M282 304H310L296 326ZM434 390H462L448 412Z" fill="#777"/>
+  <rect x="68" y="240.5" width="184" height="37" fill="#6b9be0" stroke="#3a6bb5" stroke-width="8"/>
+  <rect x="228" y="330.5" width="152" height="37" fill="#6b9be0" stroke="#3a6bb5" stroke-width="8"/>
+  <path d="M448 412L475 439L448 466L421 439Z" fill="#222"/>
+ </g>
+ <rect x="6" y="6" width="500" height="500" fill="none" stroke="#999" stroke-width="12"/>
+</svg>
